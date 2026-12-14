@@ -46,16 +46,21 @@ func GetAllUsers() (*[]User, error) {
 	return &users, result.Error
 }
 
+// Sort transaction timestamps as instants, not lexicographic offset strings.
+// Equal timestamps (including date-only imports) use physical odometer,
+// creation time and finally ID to produce one deterministic order.
+const transactionOrder = "julianday(date) DESC, CASE distance_unit WHEN 0 THEN odo_reading * 1.609344 ELSE odo_reading END DESC, julianday(created_at) DESC, id DESC"
+
+func orderedTransactions(query *gorm.DB) *gorm.DB {
+	return query.Order(transactionOrder)
+}
+
 func GetAllVehicles(sorting string) (*[]Vehicle, error) {
 	if sorting == "" {
 		sorting = "created_at desc"
 	}
 	var vehicles []Vehicle
-	result := DB.Preload("Fillups", func(db *gorm.DB) *gorm.DB {
-		return db.Order("fillups.date DESC")
-	}).Preload("Expenses", func(db *gorm.DB) *gorm.DB {
-		return db.Order("expenses.date DESC")
-	}).Order(sorting).Find(&vehicles)
+	result := DB.Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).Order(sorting).Find(&vehicles)
 	return &vehicles, result.Error
 }
 
@@ -129,11 +134,7 @@ func GetUserVehicles(id string) (*[]Vehicle, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = DB.Preload("Fillups", func(db *gorm.DB) *gorm.DB {
-		return db.Order("fillups.date DESC")
-	}).Preload("Expenses", func(db *gorm.DB) *gorm.DB {
-		return db.Order("expenses.date DESC")
-	}).Model(user).Select("vehicles.*,user_vehicles.is_owner").Association("Vehicles").Find(&toReturn)
+	err = DB.Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).Model(user).Select("vehicles.*,user_vehicles.is_owner").Association("Vehicles").Find(&toReturn)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +147,7 @@ func GetUserById(id string) (*User, error) {
 }
 func GetVehicleById(id string) (*Vehicle, error) {
 	var vehicle Vehicle
-	result := DB.Preload(clause.Associations).First(&vehicle, "id=?", id)
+	result := DB.Preload(clause.Associations).Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).First(&vehicle, "id=?", id)
 	return &vehicle, result.Error
 }
 func GetFillupById(id string) (*Fillup, error) {
@@ -157,47 +158,47 @@ func GetFillupById(id string) (*Fillup, error) {
 
 func GetFillupsByVehicleId(id string) (*[]Fillup, error) {
 	var obj []Fillup
-	result := DB.Preload(clause.Associations).Order("date desc").Find(&obj, &Fillup{VehicleID: id})
+	result := DB.Preload(clause.Associations).Order(transactionOrder).Find(&obj, &Fillup{VehicleID: id})
 	return &obj, result.Error
 }
 func GetLatestFillupsByVehicleId(id string) (*Fillup, error) {
 	var obj Fillup
-	result := DB.Preload(clause.Associations).Order("date desc").First(&obj, &Fillup{VehicleID: id})
+	result := DB.Preload(clause.Associations).Order(transactionOrder).First(&obj, &Fillup{VehicleID: id})
 	return &obj, result.Error
 }
 func GetFillupsByVehicleIdSince(id string, since time.Time) (*[]Fillup, error) {
 	var obj []Fillup
-	result := DB.Where("date >= ? AND vehicle_id = ?", since, id).Preload(clause.Associations).Order("date desc").Find(&obj)
+	result := DB.Where("julianday(date) >= julianday(?) AND vehicle_id = ?", since, id).Preload(clause.Associations).Order(transactionOrder).Find(&obj)
 	return &obj, result.Error
 }
 func FindFillups(condition interface{}) (*[]Fillup, error) {
 
 	var model []Fillup
-	err := DB.Where(condition).Find(&model).Error
+	err := DB.Where(condition).Order(transactionOrder).Find(&model).Error
 	return &model, err
 }
 
 func FindFillupsForDateRange(vehicleIds []string, start, end time.Time) (*[]Fillup, error) {
 
 	var model []Fillup
-	err := DB.Where("date <= ? AND date >= ? AND vehicle_id in ?", end, start, vehicleIds).Find(&model).Error
+	err := DB.Where("julianday(date) <= julianday(?) AND julianday(date) >= julianday(?) AND vehicle_id in ?", end, start, vehicleIds).Order(transactionOrder).Find(&model).Error
 	return &model, err
 }
 func FindExpensesForDateRange(vehicleIds []string, start, end time.Time) (*[]Expense, error) {
 
 	var model []Expense
-	err := DB.Where("date <= ? AND date >= ? AND vehicle_id in ?", end, start, vehicleIds).Find(&model).Error
+	err := DB.Where("julianday(date) <= julianday(?) AND julianday(date) >= julianday(?) AND vehicle_id in ?", end, start, vehicleIds).Order(transactionOrder).Find(&model).Error
 	return &model, err
 }
 
 func GetExpensesByVehicleId(id string) (*[]Expense, error) {
 	var obj []Expense
-	result := DB.Preload(clause.Associations).Order("date desc").Find(&obj, &Expense{VehicleID: id})
+	result := DB.Preload(clause.Associations).Order(transactionOrder).Find(&obj, &Expense{VehicleID: id})
 	return &obj, result.Error
 }
 func GetLatestExpenseByVehicleId(id string) (*Expense, error) {
 	var obj Expense
-	result := DB.Preload(clause.Associations).Order("date desc").First(&obj, &Expense{VehicleID: id})
+	result := DB.Preload(clause.Associations).Order(transactionOrder).First(&obj, &Expense{VehicleID: id})
 	return &obj, result.Error
 }
 func GetExpenseById(id string) (*Expense, error) {

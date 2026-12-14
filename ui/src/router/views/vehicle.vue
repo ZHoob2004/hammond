@@ -1,6 +1,6 @@
 <script>
 import Layout from '@layouts/main.vue'
-import { parseAndFormatDate } from '@utils/format-date'
+import { parseAndFormatDateTime } from '@utils/format-date'
 import { mapState } from 'vuex'
 import { addDays, addMonths } from 'date-fns'
 import axios from 'axios'
@@ -247,7 +247,7 @@ export default {
         })
     },
     formatDate(date) {
-      return parseAndFormatDate(date)
+      return parseAndFormatDateTime(date)
     },
     formatCurrency(number, currencyCode) {
       if (!currencyCode) {

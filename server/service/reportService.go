@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"time"
@@ -11,10 +12,14 @@ import (
 )
 
 func odometerKM(reading db.Fillup) float64 {
-	if reading.DistanceUnit == db.MILES {
+	switch reading.DistanceUnit {
+	case db.MILES:
 		return float64(reading.OdoReading) * common.KmPerMile
+	case db.KILOMETERS:
+		return float64(reading.OdoReading)
+	default:
+		return math.NaN()
 	}
-	return float64(reading.OdoReading)
 }
 
 func fuelLitres(reading db.Fillup) (float64, bool) {
@@ -36,6 +41,15 @@ func positiveFinite(n float64) bool {
 	return n > 0 && !math.IsInf(n, 0) && !math.IsNaN(n)
 }
 
+// Report fields use float32 in the existing API. Keep undefined or
+// unrepresentable results at zero rather than emitting invalid JSON.
+func finiteMileage(value float64) float32 {
+	if !positiveFinite(value) || value > math.MaxFloat32 {
+		return 0
+	}
+	return float32(value)
+}
+
 func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption string) ([]models.MileageModel, error) {
 	data, err := db.GetFillupsByVehicleIdSince(vehicleId, since)
 	if err != nil {
@@ -43,6 +57,11 @@ func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption stri
 	}
 
 	fillups := append([]db.Fillup(nil), (*data)...)
+	for _, reading := range fillups {
+		if math.IsNaN(odometerKM(reading)) || reading.OdoReading < 0 {
+			return nil, fmt.Errorf("invalid odometer reading or distance unit in fillup %s", reading.ID)
+		}
+	}
 	sort.SliceStable(fillups, func(i, j int) bool {
 		a, b := odometerKM(fillups[i]), odometerKM(fillups[j])
 		if a != b {
@@ -77,16 +96,19 @@ func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption stri
 			litres, volume := fuelLitres(current)
 			if positiveFinite(distanceKM) {
 				if positiveFinite(float64(current.TotalAmount)) {
-					mileage.CostPerMile = float32(float64(current.TotalAmount) / (distanceKM / common.KmPerMile))
+					cost := float64(current.TotalAmount) / (distanceKM / common.KmPerMile)
+					if positiveFinite(cost) && cost <= math.MaxFloat32 {
+						mileage.CostPerMile = float32(cost)
+					}
 				}
 				if volume && positiveFinite(litres) {
 					switch mileageOption {
 					case "litre_100km":
-						mileage.Mileage = float32(100 * litres / distanceKM)
+						mileage.Mileage = finiteMileage(100 * litres / distanceKM)
 					case "km_litre":
-						mileage.Mileage = float32(distanceKM / litres)
+						mileage.Mileage = finiteMileage(distanceKM / litres)
 					case "mpg", "":
-						mileage.Mileage = float32((distanceKM / common.KmPerMile) / (litres / common.LitresPerUSGallon))
+						mileage.Mileage = finiteMileage((distanceKM / common.KmPerMile) / (litres / common.LitresPerUSGallon))
 					}
 				}
 			}

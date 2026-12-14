@@ -111,7 +111,7 @@ func ProcessAlertOccurance(occurance db.AlertOccurance, today time.Time) error {
 	}
 	var alertProcessType db.AlertType
 	if alert.AlertType == db.DISTANCE || alert.AlertType == db.BOTH {
-		odoReading, err := GetLatestOdoReadingForVehicle(occurance.VehicleID)
+		odoReading, err := GetLatestOdoReadingForVehicle(occurance.VehicleID, alert.DistanceUnit)
 		if err != nil {
 			return err
 		}
@@ -147,7 +147,7 @@ func FindAlertOccurancesToProcess(today time.Time) ([]db.AlertOccurance, error) 
 			continue
 		}
 		if alert.AlertType == db.DISTANCE || alert.AlertType == db.BOTH {
-			odoReading, err := GetLatestOdoReadingForVehicle(occurance.VehicleID)
+			odoReading, err := GetLatestOdoReadingForVehicle(occurance.VehicleID, alert.DistanceUnit)
 			if err != nil {
 				return nil, err
 			}

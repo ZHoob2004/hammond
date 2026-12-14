@@ -1,4 +1,5 @@
 <script>
+import { latestOdometer, refreshLatestOdometer } from '@utils/latest-odometer'
 import Layout from '@layouts/main.vue'
 import QuickEntryDisplay from '@components/quickEntryDisplay.vue'
 import store from '@state/store'
@@ -7,6 +8,7 @@ import { mapState } from 'vuex'
 import axios from 'axios'
 import { round } from 'lodash'
 import { format } from 'date-fns'
+import { replaceTransactionDay, replaceTransactionTime, transactionTime } from '@utils/transaction-date'
 
 export default {
   page: {
@@ -36,12 +38,29 @@ export default {
       users: [],
       fuelSubTypes: [],
       selectedVehicle: this.vehicle,
-      fillupModel: this.fillup,
+      fillupModel: { ...this.fillup },
       processQuickEntry: false,
     }
   },
 
   computed: {
+    entryDate: {
+      get() {
+        const date = this.fillupModel.date
+        return date instanceof Date ? new Date(date) : null
+      },
+      set(day) {
+        this.fillupModel.date = replaceTransactionDay(this.fillupModel.date, day)
+      },
+    },
+    entryTime: {
+      get() {
+        return transactionTime(this.fillupModel.date)
+      },
+      set(time) {
+        this.fillupModel.date = replaceTransactionTime(this.fillupModel.date, time)
+      },
+    },
     user() {
       return store.state.auth.currentUser
     },
@@ -57,6 +76,13 @@ export default {
     },
   },
   watch: {
+    selectedVehicle(vehicle, previous) {
+      if (!vehicle || (previous && previous.id === vehicle.id) || this.fillup.id) return
+      this.fillupModel.odoReading = latestOdometer(vehicle, this.me.distanceUnit)
+      this.fetchVehicleUsers()
+      this.fetchVehicleFuelSubTypes()
+      this.refreshOdometerDefault()
+    },
     'fillupModel.fuelQuantity': function(old, newOne) {
       this.fillupModel.totalAmount = round(this.fillupModel.fuelQuantity * this.fillupModel.perUnitPrice, 2)
     },
@@ -76,13 +102,14 @@ export default {
     this.fetchVehicleFuelSubTypes()
     if (!this.fillup.id) {
       this.fillupModel = this.getEmptyFillup()
-      if (this.vehicle.fillups.length > 0) {
-        this.fillupModel.odoReading = this.vehicle.fillups[0].odoReading
-      }
       this.fillupModel.userId = this.me.id
+      this.refreshOdometerDefault()
     }
   },
   methods: {
+    refreshOdometerDefault() {
+      return refreshLatestOdometer(this, 'fillupModel', id => axios.get('/api/vehicles/' + id).then(response => response.data))
+    },
     formatDate(date) {
       const finalFormat = this.me.dateFormat ? this.me.dateFormat : 'MM/dd/yyyy'
       return format(date, finalFormat)
@@ -110,7 +137,7 @@ export default {
         perUnitPrice: null,
         fuelQuantity: null,
         totalAmount: null,
-        odoReading: '',
+        odoReading: latestOdometer(this.selectedVehicle, this.me.distanceUnit),
         isTankFull: true,
         hasMissedFillup: false,
         date: new Date(),
@@ -161,6 +188,7 @@ export default {
               duration: 3000,
             })
             this.fillupModel = this.getEmptyFillup()
+            this.refreshOdometerDefault()
             if (this.processQuickEntry) {
               store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {})
             }
@@ -212,7 +240,7 @@ export default {
       </b-field>
       <b-field :label="$t('fillupdate')">
         <b-datepicker
-          v-model="fillupModel.date"
+          v-model="entryDate"
           :date-formatter="formatDate"
           placeholder="this.$t('clicktoselect')"
           icon="calendar"
@@ -220,6 +248,9 @@ export default {
           :max-date="new Date()"
         >
         </b-datepicker>
+      </b-field>
+      <b-field :label="$t('time')">
+        <input v-model="entryTime" class="input" type="time" step="1" required />
       </b-field>
       <b-field :label="$t('fuelsubtype')">
         <b-autocomplete
