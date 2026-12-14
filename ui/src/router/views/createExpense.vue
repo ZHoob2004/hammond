@@ -5,6 +5,7 @@ import { mapState } from 'vuex'
 import axios from 'axios'
 import store from '@state/store'
 import { format } from 'date-fns'
+import { replaceTransactionDay, replaceTransactionTime, transactionTime } from '@utils/transaction-date'
 
 export default {
   page: {
@@ -32,12 +33,29 @@ export default {
       myVehicles: [],
       users: [],
       selectedVehicle: this.vehicle,
-      expenseModel: this.expense,
+      expenseModel: { ...this.expense },
       processQuickEntry: false,
     }
   },
 
   computed: {
+    entryDate: {
+      get() {
+        const date = this.expenseModel.date
+        return date instanceof Date ? new Date(date) : null
+      },
+      set(day) {
+        this.expenseModel.date = replaceTransactionDay(this.expenseModel.date, day)
+      },
+    },
+    entryTime: {
+      get() {
+        return transactionTime(this.expenseModel.date)
+      },
+      set(time) {
+        this.expenseModel.date = replaceTransactionTime(this.expenseModel.date, time)
+      },
+    },
     user() {
       return store.state.auth.currentUser
     },
@@ -178,13 +196,16 @@ export default {
       </b-field>
       <b-field :label="$t('expensedate')">
         <b-datepicker
-          v-model="expenseModel.date"
+          v-model="entryDate"
           :date-formatter="formatDate"
           :placeholder="$t('clicktoselect')"
           icon="calendar"
           :max-date="new Date()"
         >
         </b-datepicker>
+      </b-field>
+      <b-field :label="$t('time')">
+        <input v-model="entryTime" class="input" type="time" step="1" required />
       </b-field>
       <b-field :label="$t('expensetype') + `*`">
         <b-input v-model="expenseModel.expenseType" expanded required></b-input>
