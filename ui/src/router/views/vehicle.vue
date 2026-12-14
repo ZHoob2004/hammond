@@ -54,12 +54,16 @@ export default {
         { label: 'mpg', value: 'mpg' },
       ],
       mileageOption: 'litre_100km',
+      mileageAxis: 'distance',
     }
   },
   computed: {
     ...mapState('users', ['me']),
     ...mapState('auth', ['currentUser']),
     ...mapState('utils', ['isMobile']),
+    mileageSince() {
+      return this.getStartDate()
+    },
     summaryObject() {
       if (this.stats == null) {
         return []
@@ -538,31 +542,67 @@ export default {
         <template v-slot:empty> {{ $t('noattachments') }}</template>
       </b-table>
     </div>
-    <div class="box">
-      <div class="columns">
-        <div class="column" :class="isMobile ? 'has-text-centered' : ''">
-          <h1 class="title">{{ $t('statistics') }}</h1></div
-        >
-        <div class="column">
-          <div class="columns is-pulled-right is-medium">
-            <div class="column">
-              <b-select v-model="mileageOption">
-                <option v-for="option in mileageOptions" :key="option.value" :value="option.value">
-                  {{ option.label }}
-                </option>
-              </b-select>
-            </div>
-            <div class="column">
-              <b-select v-model="dateRangeOption">
-                <option v-for="option in dateRangeOptions" :key="option.value" :value="option.value">
-                  {{ option.label }}
-                </option>
-              </b-select>
-            </div>
-          </div>
-        </div>
+    <div class="box mileage-statistics">
+      <h1 class="title">{{ $t('statistics') }}</h1>
+      <div class="mileage-controls">
+        <b-field label="Fuel economy">
+          <b-select v-model="mileageOption" expanded>
+            <option v-for="option in mileageOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </b-select>
+        </b-field>
+        <b-field :label="$t('date')">
+          <b-select v-model="dateRangeOption" expanded>
+            <option v-for="option in dateRangeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </b-select>
+        </b-field>
+        <b-field label="Horizontal axis">
+          <b-select v-model="mileageAxis" expanded>
+            <option value="distance">{{ $t('odometer') }}</option>
+            <option value="time">{{ $t('date') }}</option>
+          </b-select>
+        </b-field>
       </div>
-      <MileageChart :vehicle="vehicle" :since="getStartDate()" :user="me" :height="300" :mileage-option="mileageOption" />
+      <MileageChart
+        class="mileage-chart-frame"
+        :vehicle="vehicle"
+        :since="mileageSince"
+        :user="me"
+        :mileage-option="mileageOption"
+        :axis="mileageAxis"
+      />
     </div>
   </Layout>
 </template>
+
+<style>
+.mileage-statistics {
+  min-width: 0;
+}
+.mileage-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.mileage-controls .field {
+  min-width: 0;
+  margin-bottom: 0;
+}
+.mileage-chart-frame {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 300px;
+  height: clamp(230px, 42vw, 340px);
+  overflow: hidden;
+}
+@media (max-width: 600px) {
+  .mileage-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mileage-statistics {
+    padding: 0.75rem;
+  }
+}
+</style>
