@@ -102,6 +102,9 @@ func TestInitializeAccountAndSettings(t *testing.T) {
 	}, 201)
 	status = decode[map[string]any](t, h.request(t, "GET", "/system/status", "", nil, 200))
 	if status["initialized"] != true { t.Fatal(status) }
+	h.request(t, "POST", "/auth/initialize", "", map[string]any{
+		"name": "Unexpected owner", "email": "unexpected@example.test", "password": password, "currency": "USD", "distanceUnit": 0,
+	}, 422)
 	auth := h.login(t, email, password)
 	if auth.Role != "ADMIN" { t.Fatal(auth.Role) }
 	h.request(t, "GET", "/me", "not-a-valid-token", nil, 401)

@@ -21,7 +21,7 @@ CI excludes the fixture generator/helper packages from its coverage denominator.
     npm run test:ci
     npm run build
 
-The current-contract Jest suite runs alongside the existing date utility tests. The old template-derived tests and Cypress specifications are not yet passing/current: issue #2 tracks migration. Coverage measures application sources, not merely the test files. No arbitrary minimum is enforced until a baseline exists.
+The unified Jest configuration runs all *.unit.js files (including the restored component and current-contract state tests). Coverage measures application sources, not merely the test files. The legacy mock API and obsolete Cypress harness are superseded by the real-server browser suite.
 
 ## Synthetic database
 
@@ -38,4 +38,4 @@ The container smoke test initializes a clean app, logs in, creates a vehicle, cr
 
 PRs and branch pushes build and test; only successful master builds and published releases publish multiarch (amd64/arm64) images to ghcr.io/zhoob2004/hammond. No Docker Hub credentials are needed. Tags: edge for master, sha-<full commit> for immutable version identification, the Git release tag, and latest for non-prerelease releases.
 
-GitHub Actions uploads Go and Jest coverage reports. Browser-based regression tests and remaining legacy tests are tracked separately in issues #2 and #4.
+GitHub Actions uploads Go and Jest coverage reports. CI also runs Chromium through Playwright against the same production container after the HTTP smoke test creates its synthetic records. Failed browser cases upload traces, screenshots and console output. For local browser testing, use an empty disposable container, run scripts/smoke.py against it once, install scripts/requirements-e2e.txt, run python -m playwright install chromium, then python scripts/browser_test.py http://127.0.0.1:3000. Do not run the smoke or browser suite against a production database. Responsive chart bounds remain tracked in #4.
