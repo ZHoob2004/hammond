@@ -39,6 +39,8 @@
     "moreinfo": "More Info",
     "currency": "Currency",
     "distanceunit": "Distance Unit",
+  "vehicleodometerunit": "Vehicle odometer unit",
+  "inheritdistanceunit": "Use account distance unit",
     "dateformat": "Date Format",
     "createnow": "Create Now",
     "yourvehicles": "Your Vehicles",

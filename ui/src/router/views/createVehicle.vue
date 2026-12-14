@@ -45,6 +45,7 @@ export default {
       if (!veh || !veh.id) {
         return {
           fuelUnit: null,
+          distanceUnit: null,
           fuelType: null,
           registration: '',
           vin: '',
@@ -57,6 +58,7 @@ export default {
       } else {
         return {
           fuelUnit: veh.fuelUnit,
+          distanceUnit: veh.distanceUnit ?? null,
           fuelType: veh.fuelType,
           registration: veh.registration,
           vin: veh.vin,
@@ -159,6 +161,13 @@ export default {
         </b-select>
       </b-field>
 
+      <b-field :label="$t('vehicleodometerunit')">
+        <b-select v-model.number="vehicleModel.distanceUnit" expanded>
+          <option :value="null">{{ $t('inheritdistanceunit') }}</option>
+          <option :value="0">{{ $t('unit.long.miles') }}</option>
+          <option :value="1">{{ $t('unit.long.kilometers') }}</option>
+        </b-select>
+      </b-field>
       <b-field :label="$t('make') + `*`">
         <b-input v-model="vehicleModel.make" type="text" required expanded></b-input>
       </b-field>

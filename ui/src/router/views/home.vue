@@ -8,6 +8,8 @@ import StatsWidget from '@components/statsWidget.vue'
 import { chunk } from 'lodash'
 
 import { parseAndFormatDate } from '@utils/format-date'
+import { latestOdometer } from '@utils/latest-odometer'
+import { distanceUnitKey, vehicleDistanceUnit } from '@utils/distance-unit'
 // import store from '@state/store'
 import { mapGetters, mapState } from 'vuex'
 
@@ -49,6 +51,11 @@ export default {
     this.myVehicles = this.vehicles
   },
   methods: {
+    formatVehicleOdometer(vehicle) {
+      const unit = vehicleDistanceUnit(vehicle, this.me)
+      const reading = latestOdometer(vehicle, unit)
+      return reading === '' ? '' : reading + ' ' + this.$t('unit.short.' + distanceUnitKey(unit))
+    },
     formatDate(date) {
       return parseAndFormatDate(date)
     },
@@ -133,11 +140,7 @@ export default {
                   <div class="columns">
                     <div class="column is-one-third">{{ $t('odometer') }}</div>
                     <div class="column">
-                      <template v-if="vehicle.fillups.length">
-                        {{ vehicle.fillups[0].odoReading }}&nbsp;{{
-                          $t('unit.short.' + me.distanceUnitDetail.key)
-                        }}</template
-                      >
+                      {{ formatVehicleOdometer(vehicle) }}
                     </div>
                   </div>
                 </table>
