@@ -50,58 +50,78 @@ func finiteMileage(value float64) float32 {
 	return float32(value)
 }
 
+// Calculate complete full-to-full intervals in chronological order. Read
+// the history before the selected period too: a full tank outside the range
+// can establish the baseline for an observation inside it.
 func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption string) ([]models.MileageModel, error) {
-	data, err := db.GetFillupsByVehicleIdSince(vehicleId, since)
-	if err != nil {
+	var fillups []db.Fillup
+	if err := db.DB.Where("vehicle_id = ? AND deleted_at IS NULL", vehicleId).Find(&fillups).Error; err != nil {
 		return nil, err
 	}
-
-	fillups := append([]db.Fillup(nil), (*data)...)
 	for _, reading := range fillups {
 		if math.IsNaN(odometerKM(reading)) || reading.OdoReading < 0 {
 			return nil, fmt.Errorf("invalid odometer reading or distance unit in fillup %s", reading.ID)
 		}
 	}
 	sort.SliceStable(fillups, func(i, j int) bool {
-		a, b := odometerKM(fillups[i]), odometerKM(fillups[j])
-		if a != b {
-			return a > b
+		a, b := fillups[i], fillups[j]
+		if !a.Date.Equal(b.Date) {
+			return a.Date.Before(b.Date)
 		}
-		if !fillups[i].Date.Equal(fillups[j].Date) {
-			return fillups[i].Date.After(fillups[j].Date)
+		if odometerKM(a) != odometerKM(b) {
+			return odometerKM(a) < odometerKM(b)
 		}
-		if !fillups[i].CreatedAt.Equal(fillups[j].CreatedAt) {
-			return fillups[i].CreatedAt.After(fillups[j].CreatedAt)
+		if !a.CreatedAt.Equal(b.CreatedAt) {
+			return a.CreatedAt.Before(b.CreatedAt)
 		}
-		return fillups[i].ID > fillups[j].ID
+		return a.ID < b.ID
 	})
 
 	mileages := make([]models.MileageModel, 0)
-	for i := 0; i+1 < len(fillups); i++ {
-		current, previous := fillups[i], fillups[i+1]
-		mileage := models.MileageModel{
-			Date: current.Date,
-			VehicleID: current.VehicleID,
-			FuelUnit: current.FuelUnit,
-			FuelQuantity: current.FuelQuantity,
-			PerUnitPrice: current.PerUnitPrice,
-			OdoReading: current.OdoReading,
-			Currency: current.Currency,
-			DistanceUnit: current.DistanceUnit,
+	var anchor, previous, litres, totalCost float64
+	var haveAnchor, fuelValid, costValid, currencySet bool
+	var currency string
+	for i, current := range fillups {
+		reading := odometerKM(current)
+		full := current.IsTankFull != nil && *current.IsTankFull
+		missed := current.HasMissedFillup != nil && *current.HasMissedFillup
+		// A missed fillup, unknown tank state, or decreasing odometer
+		// breaks the current interval. A subsequent full tank can establish
+		// a new baseline, including the full fillup carrying a missed flag.
+		if missed || current.IsTankFull == nil || (i > 0 && reading < previous) {
+			haveAnchor = false
 		}
+		previous = reading
 
-		if current.IsTankFull != nil && *current.IsTankFull &&
-			(current.HasMissedFillup == nil || !*current.HasMissedFillup) {
-			distanceKM := odometerKM(current) - odometerKM(previous)
-			litres, volume := fuelLitres(current)
-			if positiveFinite(distanceKM) {
-				if positiveFinite(float64(current.TotalAmount)) {
-					cost := float64(current.TotalAmount) / (distanceKM / common.KmPerMile)
-					if positiveFinite(cost) && cost <= math.MaxFloat32 {
-						mileage.CostPerMile = float32(cost)
-					}
+		mileage := models.MileageModel{
+			Date: current.Date, VehicleID: current.VehicleID,
+			FuelUnit: current.FuelUnit, FuelQuantity: current.FuelQuantity,
+			PerUnitPrice: current.PerUnitPrice, Currency: current.Currency,
+			DistanceUnit: current.DistanceUnit, OdoReading: current.OdoReading,
+		}
+		if haveAnchor {
+			quantity, volume := fuelLitres(current)
+			fuelValid = fuelValid && volume && positiveFinite(quantity)
+			if fuelValid {
+				litres += quantity
+			}
+			amount := float64(current.TotalAmount)
+			costValid = costValid && amount >= 0 && !math.IsNaN(amount) && !math.IsInf(amount, 0)
+			if !currencySet {
+				currency, currencySet = current.Currency, true
+			}
+			if current.Currency != currency {
+				costValid = false
+			}
+			if costValid {
+				totalCost += amount
+			}
+			distanceKM := reading - anchor
+			if full && positiveFinite(distanceKM) {
+				if costValid {
+					mileage.CostPerMile = finiteMileage(totalCost / (distanceKM / common.KmPerMile))
 				}
-				if volume && positiveFinite(litres) {
+				if fuelValid && positiveFinite(litres) {
 					switch mileageOption {
 					case "litre_100km":
 						mileage.Mileage = finiteMileage(100 * litres / distanceKM)
@@ -113,7 +133,21 @@ func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption stri
 				}
 			}
 		}
-		mileages = append(mileages, mileage)
+		if full {
+			anchor, haveAnchor = reading, true
+			litres, totalCost = 0, 0
+			fuelValid, costValid = true, true
+			currency, currencySet = "", false
+		}
+		// Preserve the per-fillup response metadata and legacy zero sentinel
+		// for undefined economy (the chart displays it as a gap).
+		if i > 0 && !current.Date.Before(since) {
+			mileages = append(mileages, mileage)
+		}
+	}
+	// Preserve the existing newest-first API ordering.
+	for i, j := 0, len(mileages)-1; i < j; i, j = i+1, j-1 {
+		mileages[i], mileages[j] = mileages[j], mileages[i]
 	}
 	return mileages, nil
 }
