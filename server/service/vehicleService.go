@@ -12,6 +12,7 @@ import (
 )
 
 func CreateVehicle(model models.CreateVehicleRequest, userId string) (*db.Vehicle, error) {
+	if model.DistanceUnit.Value != nil && !validDistanceUnit(*model.DistanceUnit.Value) { return nil, fmt.Errorf("unsupported distance unit: %d", *model.DistanceUnit.Value) }
 	vehicle := db.Vehicle{
 		Nickname:          model.Nickname,
 		Registration:      model.Registration,
@@ -22,6 +23,7 @@ func CreateVehicle(model models.CreateVehicleRequest, userId string) (*db.Vehicl
 		EngineSize:        model.EngineSize,
 		FuelUnit:          *model.FuelUnit,
 		FuelType:          *model.FuelType,
+		DistanceUnit:      model.DistanceUnit.Value,
 	}
 
 	tx := db.DB.Create(&vehicle)
@@ -110,6 +112,10 @@ func UpdateVehicle(vehicleID string, model models.UpdateVehicleRequest) error {
 	toUpdate.EngineSize = model.EngineSize
 	toUpdate.FuelUnit = *model.FuelUnit
 	toUpdate.FuelType = *model.FuelType
+	if model.DistanceUnit.Present {
+		if model.DistanceUnit.Value != nil && !validDistanceUnit(*model.DistanceUnit.Value) { return fmt.Errorf("unsupported distance unit: %d", *model.DistanceUnit.Value) }
+		toUpdate.DistanceUnit = model.DistanceUnit.Value
+	}
 	//}).Error
 
 	return db.DB.Omit(clause.Associations).Save(toUpdate).Error
@@ -122,12 +128,47 @@ func GetUserVehicles(id string) (*[]db.Vehicle, error) {
 	return db.GetUserVehicles(id)
 }
 
+func validDistanceUnit(unit db.DistanceUnit) bool {
+	return unit == db.MILES || unit == db.KILOMETERS
+}
+
+func resolveEntryDistanceUnit(vehicleID string, requested *db.DistanceUnit, fallback db.DistanceUnit) (db.DistanceUnit, error) {
+	var vehicle db.Vehicle
+	if err := db.DB.Select("distance_unit").Where("id = ? AND deleted_at IS NULL", vehicleID).First(&vehicle).Error; err != nil {
+		return fallback, err
+	}
+	unit := fallback
+	if vehicle.DistanceUnit != nil {
+		unit = *vehicle.DistanceUnit
+	}
+	if requested != nil {
+		unit = *requested
+	}
+	if !validDistanceUnit(unit) {
+		return unit, fmt.Errorf("unsupported distance unit: %d", unit)
+	}
+	return unit, nil
+}
+
+func editedDistanceUnit(stored db.DistanceUnit, requested *db.DistanceUnit) (db.DistanceUnit, error) {
+	if requested == nil {
+		return stored, nil
+	}
+	if !validDistanceUnit(*requested) {
+		return stored, fmt.Errorf("unsupported distance unit: %d", *requested)
+	}
+	return *requested, nil
+}
+
 func CreateFillup(model models.CreateFillupRequest) (*db.Fillup, error) {
 
 	user, err := db.GetUserById(model.UserID)
 	if err != nil {
 		return nil, err
 	}
+
+	unit, err := resolveEntryDistanceUnit(model.VehicleID, model.DistanceUnit, user.DistanceUnit)
+	if err != nil { return nil, err }
 
 	fillup := db.Fillup{
 		VehicleID:       model.VehicleID,
@@ -143,7 +184,7 @@ func CreateFillup(model models.CreateFillupRequest) (*db.Fillup, error) {
 		UserID:          model.UserID,
 		Date:            model.Date,
 		Currency:        user.Currency,
-		DistanceUnit:    user.DistanceUnit,
+		DistanceUnit: unit,
 		FuelSubType:     model.FuelSubType,
 		Source:          "API",
 	}
@@ -163,6 +204,9 @@ func CreateExpense(model models.CreateExpenseRequest) (*db.Expense, error) {
 		return nil, err
 	}
 
+	unit, err := resolveEntryDistanceUnit(model.VehicleID, model.DistanceUnit, user.DistanceUnit)
+	if err != nil { return nil, err }
+
 	expense := db.Expense{
 		VehicleID:    model.VehicleID,
 		Amount:       model.Amount,
@@ -172,7 +216,7 @@ func CreateExpense(model models.CreateExpenseRequest) (*db.Expense, error) {
 		UserID:       model.UserID,
 		Date:         model.Date,
 		Currency:     user.Currency,
-		DistanceUnit: user.DistanceUnit,
+		DistanceUnit: unit,
 		Source:       "API",
 	}
 
@@ -190,21 +234,27 @@ func UpdateFillup(fillupId string, model models.UpdateFillupRequest) error {
 	if err != nil {
 		return err
 	}
-	return db.DB.Model(&toUpdate).Updates(db.Fillup{
-		VehicleID:       model.VehicleID,
-		FuelUnit:        *model.FuelUnit,
-		FuelQuantity:    model.FuelQuantity,
-		PerUnitPrice:    model.PerUnitPrice,
-		TotalAmount:     model.TotalAmount,
-		OdoReading:      model.OdoReading,
-		IsTankFull:      model.IsTankFull,
-		HasMissedFillup: model.HasMissedFillup,
-		Comments:        model.Comments,
-		FillingStation:  model.FillingStation,
-		UserID:          model.UserID,
-		FuelSubType:     model.FuelSubType,
-		Date:            model.Date,
-	}).Error
+	unit, err := editedDistanceUnit(toUpdate.DistanceUnit, model.DistanceUnit)
+	if err != nil { return err }
+	// Explicit fields keep zero (miles) and intentional zero odometer values.
+	updates := map[string]interface{}{
+		"vehicle_id": model.VehicleID,
+		"fuel_unit": *model.FuelUnit,
+		"fuel_quantity": model.FuelQuantity,
+		"per_unit_price": model.PerUnitPrice,
+		"total_amount": model.TotalAmount,
+		"odo_reading": model.OdoReading,
+		"is_tank_full": model.IsTankFull,
+		"has_missed_fillup": model.HasMissedFillup,
+		"comments": model.Comments,
+		"filling_station": model.FillingStation,
+		"user_id": model.UserID,
+		"fuel_sub_type": model.FuelSubType,
+		"date": model.Date,
+		"distance_unit": unit,
+	}
+	if model.HasMissedFillup == nil { delete(updates, "has_missed_fillup") }
+	return db.DB.Model(toUpdate).Updates(updates).Error
 }
 
 func UpdateExpense(fillupId string, model models.UpdateExpenseRequest) error {
@@ -212,15 +262,20 @@ func UpdateExpense(fillupId string, model models.UpdateExpenseRequest) error {
 	if err != nil {
 		return err
 	}
-	return db.DB.Model(&toUpdate).Updates(db.Expense{
-		VehicleID:   model.VehicleID,
-		Amount:      model.Amount,
-		OdoReading:  model.OdoReading,
-		ExpenseType: model.ExpenseType,
-		Comments:    model.Comments,
-		UserID:      model.UserID,
-		Date:        model.Date,
-	}).Error
+	unit, err := editedDistanceUnit(toUpdate.DistanceUnit, model.DistanceUnit)
+	if err != nil { return err }
+	// Explicit fields keep zero (miles) and intentional zero odometer values.
+	updates := map[string]interface{}{
+		"vehicle_id": model.VehicleID,
+		"amount": model.Amount,
+		"odo_reading": model.OdoReading,
+		"expense_type": model.ExpenseType,
+		"comments": model.Comments,
+		"user_id": model.UserID,
+		"date": model.Date,
+		"distance_unit": unit,
+	}
+	return db.DB.Model(toUpdate).Updates(updates).Error
 }
 
 func DeleteFillupById(fillupId string) error {

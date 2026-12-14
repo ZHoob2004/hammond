@@ -67,6 +67,7 @@ type Vehicle struct {
 	EngineSize        float32      `json:"engineSize"`
 	FuelUnit          FuelUnit     `json:"fuelUnit"`
 	FuelType          FuelType     `json:"fuelType"`
+	DistanceUnit      *DistanceUnit `json:"distanceUnit"`
 	Users             []User       `gorm:"many2many:user_vehicles;" json:"users"`
 	Fillups           []Fillup     `json:"fillups"`
 	Expenses          []Expense    `json:"expenses"`
