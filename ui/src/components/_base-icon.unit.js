@@ -11,9 +11,8 @@ it('renders a Font Awesome icon', () => {
 it('renders a custom icon using its CSS module class', () => {
   const wrapper = shallowMount(BaseIcon, {
     propsData: { source: 'custom', name: 'some-icon' },
-    mocks: { $style: { iconCustomSomeIcon: 'generated-class-name' } },
   })
-  expect(wrapper.classes()).toContain(wrapper.vm.$style.iconCustomSomeIcon)
-  expect(wrapper.vm.customIconClass).toBe(wrapper.vm.$style.iconCustomSomeIcon)
+  expect(wrapper.classes()).toContain('iconCustomSomeIcon')
+  expect(wrapper.vm.customIconClass).toBe('iconCustomSomeIcon')
   wrapper.destroy()
 })
