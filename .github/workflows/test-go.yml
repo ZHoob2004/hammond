@@ -47,6 +47,9 @@ jobs:
           go tool cover -func=coverage.out | tee coverage.txt
           go tool cover -html=coverage.out -o coverage.html
           { echo '### Go coverage'; echo '~~~'; tail -1 coverage.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Enforce backend coverage floor
+        run: |
+          awk '/^total:/ { found=1; pct=$NF; sub(/%$/, "", pct); if (pct+0 < 50) { print "Backend coverage below 50%: " pct "%"; exit 1 } } END { if (!found) exit 1 }' coverage.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:

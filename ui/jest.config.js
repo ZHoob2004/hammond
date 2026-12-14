@@ -1,2 +1,17 @@
-// Keep direct Jest invocation and the CI command on the same suite.
-module.exports = require('./jest.ci.config')
+// Unit and component tests. Instrument original Vue scripts, not compiled render functions.
+module.exports = {
+  testEnvironment: 'jsdom',
+  testMatch: ['**/*.unit.js'],
+  moduleFileExtensions: ['js', 'json', 'vue'],
+  transform: {
+    '^.+\\.js$': 'babel-jest',
+    '^.+\\.vue$': '<rootDir>/tests/unit/vue-transformer.js',
+    '.+\\.(css|scss|jpe?g|png|gif|webp|svg|mp4|webm|ogg|mp3|wav|flac|aac|woff2?|eot|ttf|otf)$': 'jest-transform-stub',
+  },
+  moduleNameMapper: require('./aliases.config').jest,
+  coverageProvider: 'babel',
+  coverageDirectory: '<rootDir>/tests/unit/coverage',
+  coverageReporters: ['text', 'text-summary', 'html', 'lcov', 'json', 'json-summary'],
+  collectCoverageFrom: ['src/**/*.{js,vue}', '!src/**/*.unit.js'],
+  globals: { 'vue-jest': { experimentalCSSCompile: false } },
+}

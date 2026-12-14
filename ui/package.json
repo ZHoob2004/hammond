@@ -11,13 +11,12 @@
     "lint:markdownlint": "markdownlint",
     "lint:prettier": "prettier --write --loglevel warn",
     "lint": "eslint --ext .js,.vue src tests",
-    "test:unit": "cross-env VUE_APP_TEST=unit jest --config jest.ci.config.js",
+    "test:unit": "cross-env VUE_APP_TEST=unit jest --config jest.config.js",
     "test": "npm run test:unit:ci",
     "test:ci": "npm run test:unit:ci",
     "new": "cross-env HYGEN_TMPLS=generators hygen new",
     "docs": "vuepress dev",
-    "test:unit:ci": "npm run test:unit -- --ci --runInBand --coverage",
-    "test:legacy": "cross-env VUE_APP_TEST=unit jest --config jest.config.js --runInBand"
+    "test:unit:ci": "npm run test:unit -- --ci --runInBand --coverage && node tests/unit/verify-coverage.js"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^6.3.0",

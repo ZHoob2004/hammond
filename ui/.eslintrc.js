@@ -53,7 +53,7 @@ module.exports = {
   },
   overrides: [
     {
-      files: ['src/**/*', 'tests/unit/**/*', 'tests/e2e/**/*'],
+      files: ['src/**/*', 'tests/unit/**/*'],
       parserOptions: {
         parser: '@babel/eslint-parser',
         sourceType: 'module',
@@ -69,13 +69,6 @@ module.exports = {
         sourceType: 'module',
       },
       env: { jest: true },
-      globals: {
-        mount: false,
-        shallowMount: false,
-        shallowMountView: false,
-        createComponentMocks: false,
-        createModuleStore: false,
-      },
     },
   ],
 }
