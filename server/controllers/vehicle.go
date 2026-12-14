@@ -60,7 +60,7 @@ func getVehicleById(c *gin.Context) {
 	var searchByIdQuery models.SearchByIdQuery
 
 	if c.ShouldBindUri(&searchByIdQuery) == nil {
-		vehicle, err := service.GetVehicleById(searchByIdQuery.Id)
+		vehicle, err := service.GetVehicleByIdForUser(searchByIdQuery.Id, c.MustGet("userId").(string))
 		if err != nil {
 			c.JSON(http.StatusUnprocessableEntity, common.NewError("getVehicleById", err))
 			return

@@ -331,5 +331,74 @@ class BrowserRegression(unittest.TestCase):
         expect(selector).to_have_value("litre_100km")
 
 
+    def test_09_vehicle_owner_actions_and_edit(self):
+        self.login()
+        headers = {"Authorization": self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")}
+        owner = self.page.request.get("/api/me", headers=headers).json()
+        created = self.page.request.post("/api/vehicles", headers=headers, data={
+            "nickname": "Owner actions", "registration": "OWNER-001", "make": "Example",
+            "model": "Van", "fuelUnit": 2, "fuelType": 0, "distanceUnit": 0,
+        })
+        self.assertEqual(created.status, 201, created.text())
+        vehicle = created.json()
+        path = f"/vehicles/{vehicle['id']}"
+        fillup = self.page.request.post("/api" + path + "/fillups", headers=headers, data={
+            "vehicleId": vehicle["id"], "userId": owner["id"], "date": "2024-03-01T12:00:00Z",
+            "odoReading": 1000, "fuelUnit": 2, "fuelQuantity": 10, "perUnitPrice": 3.5,
+            "totalAmount": 35, "isTankFull": True, "distanceUnit": 0,
+        })
+        self.assertEqual(fillup.status, 201, fillup.text())
+        self.page.goto(path)
+        edit = self.page.get_by_role("link", name="Edit Vehicle", exact=True)
+        expect(edit).to_be_visible()
+        expect(self.page.get_by_role("button", name="Share vehicle", exact=True)).to_be_visible()
+        expect(self.page.get_by_role("button", name="Delete Vehicle", exact=True)).to_be_visible()
+        edit.click()
+        expect(self.page).to_have_url(BASE + path + "/edit")
+        unit = self.page.locator('select:has(option:text-is("Use account distance unit"))')
+        expect(unit).to_have_value("0")
+        unit.select_option("1")
+        with self.page.expect_response(lambda r: r.url.endswith("/api" + path) and r.request.method == "PUT" and r.ok):
+            self.page.get_by_role("button", name="Save", exact=True).click()
+        self.page.reload()
+        expect(unit).to_have_value("1")
+        unit.select_option(label="Use account distance unit")
+        with self.page.expect_response(lambda r: r.url.endswith("/api" + path) and r.request.method == "PUT" and r.ok):
+            self.page.get_by_role("button", name="Save", exact=True).click()
+        saved = self.page.request.get("/api" + path, headers=headers).json()
+        self.assertIsNone(saved["distanceUnit"])
+        self.assertTrue(saved["isOwner"])
+        self.assertEqual(saved["fillups"][0]["odoReading"], 1000)
+        self.assertEqual(saved["fillups"][0]["distanceUnit"], 0)
+        self.page.goto(path)
+        expect(self.page.get_by_text("1000 Mi", exact=True)).to_be_visible()
+
+        driver_email = "owner-actions-driver@example.test"
+        driver_password = "owner-actions-password"
+        response = self.page.request.post("/api/register", headers=headers, data={
+            "email": driver_email, "name": "Shared driver", "password": driver_password, "role": 1,
+        })
+        self.assertEqual(response.status, 201, response.text())
+        auth = self.page.request.post("/api/login", data={"email": driver_email, "password": driver_password})
+        self.assertTrue(auth.ok, auth.text())
+        driver_headers = {"Authorization": auth.json()["token"]}
+        driver = self.page.request.get("/api/me", headers=driver_headers).json()
+        shared = self.page.request.post("/api" + path + "/users/" + driver["id"], headers=headers)
+        self.assertTrue(shared.ok, shared.text())
+        self.assertFalse(self.page.request.get("/api" + path, headers=driver_headers).json()["isOwner"])
+        self.page.get_by_text("Log out", exact=True).click()
+        expect(self.page.locator('input[name="username"]')).to_be_visible()
+        self.page.locator('input[name="username"]').fill(driver_email)
+        self.page.locator('input[name="password"]').fill(driver_password)
+        self.page.locator('button[type="submit"]').click()
+        expect(self.page).to_have_url(BASE + "/")
+        self.page.goto(path)
+        expect(self.page.get_by_text("Owner actions - OWNER-001", exact=True)).to_be_visible()
+        expect(self.page.get_by_role("link", name="Edit Vehicle", exact=True)).to_have_count(0)
+        expect(self.page.get_by_role("button", name="Share vehicle", exact=True)).to_have_count(0)
+        expect(self.page.get_by_role("button", name="Delete Vehicle", exact=True)).to_have_count(0)
+        expect(self.page.get_by_role("link", name="Add Fillup", exact=True)).to_be_visible()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

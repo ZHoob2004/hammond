@@ -127,10 +127,10 @@ export default {
   <Layout>
     <div class="columns">
       <div class="column is-three-quarters">
-        <h1 class="title">{{ $t('createvehicle') }}</h1>
+        <h1 class="title">{{ $t(vehicle.id ? 'editvehicle' : 'createvehicle') }}</h1>
       </div>
       <div class="column is-one-quarter">
-        <router-link tag="b-button" type="is-primary" to="/">
+        <router-link tag="b-button" type="is-primary" :to="vehicle.id ? { name: 'vehicle-detail', params: { vehicleId: vehicle.id } } : '/'">
           {{ $t('back') }}
         </router-link>
       </div>
@@ -188,11 +188,10 @@ export default {
           native-type="submit"
           :disabled="tryingToCreate"
           type="is-primary"
-          :value="$t('save')"
-          :label="$t('createvehicle')"
           expanded
         >
           <BaseIcon v-if="tryingToCreate" name="sync" spin />
+          <span>{{ $t('save') }}</span>
         </b-button>
         <p v-if="authError">
           {{ $t('loginerror') }}
