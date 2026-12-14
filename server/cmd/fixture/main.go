@@ -13,6 +13,7 @@ import (
 
 func main() {
 	config := flag.String("config", "", "directory for a new synthetic hammond.db (required)")
+	assets := flag.String("assets", "", "directory for synthetic attachment files (defaults to <config>/assets)")
 	flag.Parse()
 	if *config == "" { log.Fatal("-config is required") }
 	if err := os.MkdirAll(*config, 0700); err != nil { log.Fatal(err) }
@@ -25,6 +26,7 @@ func main() {
 	if err != nil { log.Fatal(err) }
 	defer sqlDB.Close()
 	db.Migrate()
-	if _, err := testfixture.Seed(); err != nil { log.Fatal(err) }
+	if *assets == "" { *assets = filepath.Join(*config, "assets") }
+	if _, err := testfixture.Seed(*assets); err != nil { log.Fatal(err) }
 	log.Printf("created synthetic database at %s", target)
 }

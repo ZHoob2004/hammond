@@ -2,3 +2,10 @@
 .vscode
 !.vscode/launch.json
 
+
+# Never commit real or generated databases and SQLite journal files.
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3

@@ -33,15 +33,15 @@ func TestMileageUnitCombinations(t *testing.T) {
 		quantity float32
 		distanceKM, litres float64
 	}{
-		{"miles and US gallons",1000,1300,db.MILES,db.MILES,db.US_GALLON,10,300*common.KmPerMile,10*common.LitresPerUSGallon},
+		{"miles and US gallons",1000,1300,db.MILES,db.MILES,db.US_GALLON,10,300*common.KmPerMile,37.85411784},
 		{"miles and litres",1000,1300,db.MILES,db.MILES,db.LITRE,40,300*common.KmPerMile,40},
-		{"kilometres and US gallons",1000,1500,db.KILOMETERS,db.KILOMETERS,db.US_GALLON,10,500,10*common.LitresPerUSGallon},
+		{"kilometres and US gallons",1000,1500,db.KILOMETERS,db.KILOMETERS,db.US_GALLON,10,500,37.85411784},
 		{"kilometres and litres",1000,1500,db.KILOMETERS,db.KILOMETERS,db.LITRE,40,500,40},
-		{"imperial gallons",1000,1300,db.MILES,db.MILES,db.GALLON,10,300*common.KmPerMile,10*common.LitresPerImperialGallon},
-		{"mixed odometers",1000,1800,db.MILES,db.KILOMETERS,db.US_GALLON,10,1800-1000*common.KmPerMile,10*common.LitresPerUSGallon},
-		{"mixed odometers reverse numeric order",1600,1200,db.KILOMETERS,db.MILES,db.US_GALLON,10,1200*common.KmPerMile-1600,10*common.LitresPerUSGallon},
+		{"imperial gallons",1000,1300,db.MILES,db.MILES,db.GALLON,10,300*common.KmPerMile,45.4609},
+		{"mixed odometers",1000,1800,db.MILES,db.KILOMETERS,db.US_GALLON,10,1800-1000*common.KmPerMile,37.85411784},
+		{"mixed odometers reverse numeric order",1600,1200,db.KILOMETERS,db.MILES,db.US_GALLON,10,1200*common.KmPerMile-1600,37.85411784},
 		{"zero fuel",1000,1300,db.MILES,db.MILES,db.US_GALLON,0,300*common.KmPerMile,0},
-		{"zero distance",1000,1000,db.MILES,db.MILES,db.US_GALLON,10,0,10*common.LitresPerUSGallon},
+		{"zero distance",1000,1000,db.MILES,db.MILES,db.US_GALLON,10,0,37.85411784},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

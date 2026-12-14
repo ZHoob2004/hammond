@@ -12,3 +12,5 @@ Tracked in [GitHub Issues](https://github.com/ZHoob2004/hammond/issues):
 - [#8 Gallon labels and historical data](https://github.com/ZHoob2004/hammond/issues/8)
 - [#9 Auth and authorization hardening](https://github.com/ZHoob2004/hammond/issues/9)
 - [#10 Latest odometer and cost per distance](https://github.com/ZHoob2004/hammond/issues/10)
+- [#11 Partial fillup fuel economy](https://github.com/ZHoob2004/hammond/issues/11)
+- [#12 Idempotent SQLite migrations](https://github.com/ZHoob2004/hammond/issues/12)

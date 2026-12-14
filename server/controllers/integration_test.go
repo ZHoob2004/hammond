@@ -24,7 +24,7 @@ func TestSyntheticDatabaseAPI(t *testing.T) {
 	if err!=nil {t.Fatal(err)}
 	t.Cleanup(func(){sqlDB.Close()})
 	db.Migrate()
-	f,err:=testfixture.Seed()
+	f,err:=testfixture.Seed(t.TempDir())
 	if err!=nil {t.Fatal(err)}
 	gin.SetMode(gin.TestMode)
 	r:=gin.New()
@@ -36,6 +36,7 @@ func TestSyntheticDatabaseAPI(t *testing.T) {
 	controllers.RegisterAuthController(router)
 	controllers.RegisterVehicleController(router)
 	controllers.RegisterReportsController(router)
+	controllers.RegisterFilesController(router)
 
 	request:=func(method,path string,body any,token string,want int) []byte {
 		t.Helper()
@@ -68,4 +69,70 @@ func TestSyntheticDatabaseAPI(t *testing.T) {
 	var expenses []db.Expense
 	if err:=json.Unmarshal(request(http.MethodGet,vehiclePath+"/expenses",nil,auth.Token,http.StatusOK),&expenses);err!=nil {t.Fatal(err)}
 	if len(expenses)!=1 || expenses[0].Amount!=45 {t.Fatalf("unexpected expenses: %+v",expenses)}
+	var users []models.UserVehicleSimpleModel
+	if err := json.Unmarshal(request(http.MethodGet, vehiclePath+"/users", nil, auth.Token, http.StatusOK), &users); err != nil {
+		t.Fatal(err)
+	}
+	if len(users) != 2 {
+		t.Fatalf("unexpected vehicle sharing: %+v", users)
+	}
+	var owners int
+	for _, user := range users {
+		if user.IsOwner {
+			owners++
+			if user.UserID != f.Admin.ID {
+				t.Fatalf("unexpected owner: %s", user.UserID)
+			}
+		}
+	}
+	if owners != 1 {
+		t.Fatalf("expected one owner, got %d", owners)
+	}
+
+	var quickEntries []db.QuickEntry
+	if err := json.Unmarshal(request(http.MethodGet, "/me/quickEntries", nil, auth.Token, http.StatusOK), &quickEntries); err != nil {
+		t.Fatal(err)
+	}
+	if len(quickEntries) != 2 {
+		t.Fatalf("expected two quick entries, got %d", len(quickEntries))
+	}
+	processed := 0
+	for _, entry := range quickEntries {
+		if entry.ProcessDate != nil {
+			processed++
+		}
+		data := request(http.MethodGet, "/attachments/"+entry.AttachmentID+"/file", nil, auth.Token, http.StatusOK)
+		if !bytes.HasPrefix(data, []byte{137, 80, 78, 71, 13, 10, 26, 10}) {
+			t.Fatal("fixture receipt was not a PNG")
+		}
+	}
+	if processed != 1 {
+		t.Fatalf("expected one processed entry, got %d", processed)
+	}
+	var attachments []db.Attachment
+	if err := json.Unmarshal(request(http.MethodGet, vehiclePath+"/attachments", nil, auth.Token, http.StatusOK), &attachments); err != nil {
+		t.Fatal(err)
+	}
+	if len(attachments) != 1 {
+		t.Fatalf("expected one vehicle attachment, got %d", len(attachments))
+	}
+	if got := request(http.MethodGet, "/attachments/"+attachments[0].ID+"/file", nil, auth.Token, http.StatusOK); string(got) != "Synthetic maintenance record\n" {
+		t.Fatalf("unexpected attachment contents: %q", got)
+	}
+
+	var driverAuth models.LoginResponse
+	if err := json.Unmarshal(request(http.MethodPost, "/login", map[string]string{"email":testfixture.DriverEmail,"password":testfixture.Password}, "", http.StatusOK), &driverAuth); err != nil {
+		t.Fatal(err)
+	}
+	var driverVehicles []db.Vehicle
+	if err := json.Unmarshal(request(http.MethodGet, "/me/vehicles", nil, driverAuth.Token, http.StatusOK), &driverVehicles); err != nil {
+		t.Fatal(err)
+	}
+	if len(driverVehicles) != 2 {
+		t.Fatalf("expected two accessible vehicles, got %d", len(driverVehicles))
+	}
+	if err := db.SetDisabledStatusForUser(f.Driver.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPost, "/login", map[string]string{"email":testfixture.DriverEmail,"password":testfixture.Password}, "", http.StatusForbidden)
 }
