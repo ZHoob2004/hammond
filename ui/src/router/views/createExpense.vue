@@ -5,6 +5,7 @@ import { mapState } from 'vuex'
 import axios from 'axios'
 import store from '@state/store'
 import { format } from 'date-fns'
+import { latestOdometer } from '@utils/latest-odometer'
 
 export default {
   page: {
@@ -46,6 +47,11 @@ export default {
     ...mapState('vehicles', ['fuelUnitMasters', 'fuelTypeMasters', 'vehicles']),
   },
   watch: {
+    selectedVehicle(vehicle, previous) {
+      if (!vehicle || (previous && previous.id === vehicle.id) || this.expense.id) return
+      this.expenseModel.odoReading = latestOdometer(vehicle, this.me.distanceUnit)
+      this.fetchVehicleUsers()
+    },
     quickEntry: function(newOne, old) {
       if (old == null && newOne !== null) {
         this.processQuickEntry = true
@@ -71,7 +77,7 @@ export default {
         vehicleId: this.selectedVehicle.id,
         amount: null,
         expenseType: '',
-        odoReading: '',
+        odoReading: latestOdometer(this.selectedVehicle, this.me.distanceUnit),
         date: new Date(),
         comments: '',
         userId: '',

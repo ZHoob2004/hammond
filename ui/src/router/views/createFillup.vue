@@ -7,6 +7,7 @@ import { mapState } from 'vuex'
 import axios from 'axios'
 import { round } from 'lodash'
 import { format } from 'date-fns'
+import { latestOdometer } from '@utils/latest-odometer'
 
 export default {
   page: {
@@ -57,6 +58,12 @@ export default {
     },
   },
   watch: {
+    selectedVehicle(vehicle, previous) {
+      if (!vehicle || (previous && previous.id === vehicle.id) || this.fillup.id) return
+      this.fillupModel.odoReading = latestOdometer(vehicle, this.me.distanceUnit)
+      this.fetchVehicleUsers()
+      this.fetchVehicleFuelSubTypes()
+    },
     'fillupModel.fuelQuantity': function(old, newOne) {
       this.fillupModel.totalAmount = round(this.fillupModel.fuelQuantity * this.fillupModel.perUnitPrice, 2)
     },
@@ -76,9 +83,6 @@ export default {
     this.fetchVehicleFuelSubTypes()
     if (!this.fillup.id) {
       this.fillupModel = this.getEmptyFillup()
-      if (this.vehicle.fillups.length > 0) {
-        this.fillupModel.odoReading = this.vehicle.fillups[0].odoReading
-      }
       this.fillupModel.userId = this.me.id
     }
   },
@@ -110,7 +114,7 @@ export default {
         perUnitPrice: null,
         fuelQuantity: null,
         totalAmount: null,
-        odoReading: '',
+        odoReading: latestOdometer(this.selectedVehicle, this.me.distanceUnit),
         isTankFull: true,
         hasMissedFillup: false,
         date: new Date(),
