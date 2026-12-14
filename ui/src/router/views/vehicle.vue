@@ -3,6 +3,7 @@ import Layout from '@layouts/main.vue'
 import { parseAndFormatDateTime } from '@utils/format-date'
 import { mapState } from 'vuex'
 import { mileageStartDate } from '@utils/mileage-range'
+import { FUEL_ECONOMY_OPTIONS, fuelEconomyFormat } from '@utils/fuel-economy'
 import axios from 'axios'
 import currencyFormatter from 'currency-formatter'
 import store from '@state/store'
@@ -48,12 +49,8 @@ export default {
         { label: this.$t('alltime'), value: 'all_time' },
       ],
       dateRangeOption: 'past_30_days',
-      mileageOptions: [
-        { label: 'L/100km', value: 'litre_100km' },
-        { label: 'km/L', value: 'km_litre' },
-        { label: 'mpg', value: 'mpg' },
-      ],
-      mileageOption: 'litre_100km',
+      mileageOptions: FUEL_ECONOMY_OPTIONS,
+      mileageOverride: null,
       mileageAxis: 'distance',
     }
   },
@@ -61,6 +58,17 @@ export default {
     ...mapState('users', ['me']),
     ...mapState('auth', ['currentUser']),
     ...mapState('utils', ['isMobile']),
+    mileageOption: {
+      get() {
+        if (this.mileageOverride && this.mileageOverride.vehicleId === this.vehicle.id) {
+          return this.mileageOverride.format
+        }
+        return fuelEconomyFormat(this.me?.fuelEconomyFormat)
+      },
+      set(format) {
+        this.mileageOverride = { vehicleId: this.vehicle.id, format: fuelEconomyFormat(format) }
+      },
+    },
     mileageSince() {
       return this.getStartDate()
     },
@@ -539,6 +547,7 @@ export default {
         </b-field>
       </div>
       <MileageChart
+        v-if="me"
         class="mileage-chart-frame"
         :vehicle="vehicle"
         :since="mileageSince"

@@ -40,6 +40,7 @@
     "currency": "Currency",
     "distanceunit": "Distance Unit",
     "dateformat": "Date Format",
+  "defaultfueleconomy": "Default fuel economy format",
     "createnow": "Create Now",
     "yourvehicles": "Your Vehicles",
     "menu": {

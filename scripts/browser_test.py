@@ -249,5 +249,35 @@ class BrowserRegression(unittest.TestCase):
         }""")
 
 
+    def test_07_saved_fuel_economy_preference(self):
+        self.login()
+        self.page.goto("/settings")
+        selector = self.page.locator('select:has(option[value="mpg"])')
+        expect(selector).to_have_value("litre_100km")
+        selector.select_option("mpg")
+        with self.page.expect_response(lambda r: r.url.endswith("/api/me/settings") and r.ok):
+            self.page.locator("form").first.locator('button[type="submit"]').click()
+        self.page.reload()
+        expect(selector).to_have_value("mpg")
+        token = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")
+        headers = {"Authorization": token}
+        vehicles = self.page.request.get("/api/me/vehicles", headers=headers).json()
+        first = next(v for v in vehicles if v["registration"] == "CI-001")
+        second = next(v for v in vehicles if v["registration"] == "CAL-001")
+        self.page.goto(f"/vehicles/{first['id']}")
+        expect(selector).to_have_value("mpg")
+        self.page.wait_for_function("""() => {
+          const vm = document.querySelector('.mileage-chart-frame')?.__vue__;
+          return vm && vm.$data._chart && vm.$data._chart.data.datasets[0].label.includes('MPG (US)');
+        }""")
+        selector.select_option("km_litre")
+        expect(selector).to_have_value("km_litre")
+        self.assertEqual(self.page.request.get("/api/me", headers=headers).json()["fuelEconomyFormat"], "mpg")
+        self.page.reload()
+        expect(selector).to_have_value("mpg")
+        self.page.goto(f"/vehicles/{second['id']}")
+        expect(selector).to_have_value("mpg")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
