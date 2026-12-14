@@ -2,7 +2,7 @@
 
 ## Toolchains
 
-Go 1.27.5 with CGO enabled, Node.js 22 LTS, Vue CLI 5 / Webpack 5, Vue 2.7.16, Jest 27, Babel Loader 8.4+ (OpenSSL 3 compatibility) and Alpine 3.23. Use a C compiler for SQLite. The Vue 3 migration and backend dependency/security audit are deliberately separate changes.
+Go 1.27.5 with CGO enabled, Node.js 22 LTS, Vue CLI 5 / Webpack 5, Vue 2.7.16, Jest 27, Babel Loader 8.4+ (OpenSSL 3 compatibility) and Alpine 3.23. Use a C compiler for SQLite. The SQLite CGO driver is pinned to v1.14.49 (including the upstream musl large-file API fix), matching the driver version in the upstream GORM SQLite lockfile. Both native Ubuntu tests and the production Alpine image must pass. The Vue 3 migration and backend dependency/security audit are deliberately separate changes.
 
 Dependency lockfiles have been regenerated and committed. Update locks intentionally with go mod tidy and npm install --package-lock-only; normal CI uses npm ci and Go -mod=readonly.
 
