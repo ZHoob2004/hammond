@@ -1,72 +1,64 @@
 <script>
 import { Line } from 'vue-chartjs'
-
 import axios from 'axios'
-import { mapState } from 'vuex'
+import { buildMileageChart } from '@utils/mileage-chart'
+
 export default {
   extends: Line,
   props: {
     vehicle: { type: Object, required: true },
-    since: { type: Date, default: '' },
+    since: { type: Date, required: true },
     user: { type: Object, required: true },
     mileageOption: { type: String, default: 'litre_100km' },
+    axis: { type: String, default: 'distance' },
   },
-  data: function() {
-    return {
-      chartData: [],
-    }
+  data() {
+    return { chartData: [], requestSerial: 0 }
   },
   computed: {
-    ...mapState('utils', ['isMobile']),
+    requestKey() {
+      return [this.vehicle.id, this.since.getTime(), this.mileageOption].join('|')
+    },
+    distanceUnit() {
+      return this.user.distanceUnit === 1 ? 1 : 0
+    },
   },
   watch: {
-    since(newOne, old) {
-      if (newOne === old) {
-        return
-      }
+    requestKey() {
       this.fetchMileage()
+    },
+    axis() {
+      this.showChart()
+    },
+    distanceUnit() {
+      this.showChart()
     },
   },
   mounted() {
     this.fetchMileage()
   },
+  beforeDestroy() {
+    this.requestSerial++
+  },
   methods: {
     showChart() {
-      let mileageLabel = ''
-      switch (this.mileageOption) {
-        case 'litre_100km':
-          mileageLabel = 'L/100km'
-          break
-        case 'km_litre':
-          mileageLabel = 'km/L'
-          break
-        case 'mpg':
-          mileageLabel = 'mpg'
-          break
-      }
-
-      var labels = this.chartData.map((x) => x.date.substr(0, 10))
-      var dataset = {
-        steppedLine: true,
-        label: `Mileage (${mileageLabel})`,
-        fill: true,
-        data: this.chartData.map((x) => x.mileage),
-      }
-      this.renderChart({ labels, datasets: [dataset] }, { maintainAspectRatio: false })
+      const { data, options } = buildMileageChart(this.chartData, this.mileageOption, this.axis, this.distanceUnit)
+      this.renderChart(data, options)
     },
-    fetchMileage() {
-      axios
-        .get(`/api/vehicles/${this.vehicle.id}/mileage`, {
-          params: {
-            since: this.since,
-            mileageOption: this.mileageOption,
-          },
+    async fetchMileage() {
+      const serial = ++this.requestSerial
+      this.chartData = []
+      try {
+        const response = await axios.get('/api/vehicles/' + this.vehicle.id + '/mileage', {
+          params: { since: this.since, mileageOption: this.mileageOption },
         })
-        .then((response) => {
-          this.chartData = response.data
-          this.showChart()
-        })
-        .catch((err) => console.log(err))
+        if (serial !== this.requestSerial) return
+        this.chartData = response.data || []
+      } catch (err) {
+        if (serial !== this.requestSerial) return
+        console.log(err)
+      }
+      this.showChart()
     },
   },
 }
