@@ -30,7 +30,7 @@ func TestFuelEconomyPreference(t *testing.T) {
 		if me(admin).FuelEconomyFormat!="mpg" { t.Fatal("invalid update persisted") }
 	}
 	// A new login and a repeated schema migration preserve the stored setting.
-	db.Migrate()
+	if err := db.Migrate(); err != nil { t.Fatal(err) }
 	admin=h.login(t,testfixture.AdminEmail,testfixture.Password).Token
 	if me(admin).FuelEconomyFormat!="mpg" { t.Fatal("preference not persistent") }
 }

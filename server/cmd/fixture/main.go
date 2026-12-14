@@ -25,7 +25,7 @@ func main() {
 	sqlDB, err := conn.DB()
 	if err != nil { log.Fatal(err) }
 	defer sqlDB.Close()
-	db.Migrate()
+	if err := db.Migrate(); err != nil { log.Fatal(err) }
 	if *assets == "" { *assets = filepath.Join(*config, "assets") }
 	if _, err := testfixture.Seed(*assets); err != nil { log.Fatal(err) }
 	log.Printf("created synthetic database at %s", target)

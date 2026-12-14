@@ -28,28 +28,29 @@ func Init() (*gorm.DB, error) {
 		return nil, err
 	}
 
-	localDB, _ := db.DB()
+	localDB, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("get SQLite connection: %w", err)
+	}
 	localDB.SetMaxIdleConns(10)
 	//db.LogMode(true)
 	DB = db
 	return DB, nil
 }
 
-//Migrate Database
-func Migrate() {
-	err := DB.AutoMigrate(&Attachment{}, &QuickEntry{}, &User{}, &Vehicle{}, &UserVehicle{}, &VehicleAttachment{}, &Fillup{}, &Expense{}, &Setting{}, &JobLock{}, &Migration{})
-	if err != nil {
-		fmt.Println("1 " + err.Error())
+// Migrate updates the current schema and applies historical migrations.
+// Never start serving requests if any migration step failed.
+func Migrate() error {
+	if err := DB.AutoMigrate(&Attachment{}, &QuickEntry{}, &User{}, &Vehicle{}, &UserVehicle{}, &VehicleAttachment{}, &Fillup{}, &Expense{}, &Setting{}, &JobLock{}, &Migration{}); err != nil {
+		return fmt.Errorf("auto-migrate schema: %w", err)
 	}
-	err = DB.SetupJoinTable(&User{}, "Vehicles", &UserVehicle{})
-	if err != nil {
-		fmt.Println(err.Error())
+	if err := DB.SetupJoinTable(&User{}, "Vehicles", &UserVehicle{}); err != nil {
+		return fmt.Errorf("configure user/vehicle join table: %w", err)
 	}
-	err = DB.SetupJoinTable(&Vehicle{}, "Attachments", &VehicleAttachment{})
-	if err != nil {
-		fmt.Println(err.Error())
+	if err := DB.SetupJoinTable(&Vehicle{}, "Attachments", &VehicleAttachment{}); err != nil {
+		return fmt.Errorf("configure vehicle/attachment join table: %w", err)
 	}
-	RunMigrations()
+	return RunMigrations()
 }
 
 // Using this function to get a connection, you can create your connection pool here.
