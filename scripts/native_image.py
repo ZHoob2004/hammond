@@ -77,17 +77,18 @@ def inspect_archive(path, arch):
                 annotations = descriptor.get("annotations", {})
                 require(annotations.get("vnd.docker.reference.type") == "attestation-manifest",
                         f"Unexpected non-native manifest: {digest}")
-                attestations.append(annotations.get("vnd.docker.reference.digest"))
+                attestations.append((digest, annotations.get("vnd.docker.reference.digest")))
 
         visit(root)
         require(len(images) == 1, f"Expected one runnable linux/{arch} image: {images}")
         image = images[0]
-        require(attestations and all(d == image["image_digest"] for d in attestations),
+        require(attestations and all(subject == image["image_digest"] for _, subject in attestations),
                 f"Missing or mismatched BuildKit provenance for linux/{arch}")
         return {
             "arch": arch,
             "root_digest": root["digest"],
             "manifest_digests": sorted(leaves),
+            "attestation_subjects": dict(attestations),
             **image,
         }
 
@@ -101,14 +102,22 @@ def verify_index(index, records):
     require(len(actual) == len(set(actual)) and set(actual) == expected,
             f"Manifest digests do not match the tested OCI archives: {actual}")
     expected_platforms = {("linux", record["arch"]): record["image_digest"] for record in records}
+    expected_attestations = {
+        digest: subject for record in records
+        for digest, subject in record["attestation_subjects"].items()
+    }
     platforms = {}
     for m in manifests:
         platform = m.get("platform", {})
         key = (platform.get("os"), platform.get("architecture"))
         if key == ("unknown", "unknown"):
-            require(m.get("annotations", {}).get("vnd.docker.reference.type") == "attestation-manifest",
-                    "Unexpected unknown-platform descriptor")
+            annotations = m.get("annotations", {})
+            require(annotations.get("vnd.docker.reference.type") == "attestation-manifest" and
+                    m["digest"] in expected_attestations and
+                    annotations.get("vnd.docker.reference.digest") == expected_attestations[m["digest"]],
+                    "Unexpected or misassociated attestation descriptor")
             continue
+        require(m["digest"] not in expected_attestations, "Attestation presented as runnable image")
         require(key not in platforms, f"Duplicate platform: {key}")
         platforms[key] = m["digest"]
     require(platforms == expected_platforms, f"Unexpected image platforms: {platforms}")

@@ -24,7 +24,16 @@ def make_archive(path, arch):
     image = descriptor({"schemaVersion": 2, "config": config, "layers": []}, manifest_type,
                        platform={"os": "linux", "architecture": arch})
     attest_config = descriptor({"os": "unknown", "architecture": "unknown"}, config_type)
-    attestation = descriptor({"schemaVersion": 2, "config": attest_config, "layers": []},
+    # The attestation manifest must contain architecture-specific content.
+    # OCI descriptor annotations are outside the hashed manifest body; merely
+    # changing vnd.docker.reference.digest would produce identical digests.
+    predicate = descriptor({
+        "_type": "https://in-toto.io/Statement/v1",
+        "subject": [{"name": "hammond", "digest": {"sha256": image["digest"].split(":")[1]}}],
+        "predicateType": "https://slsa.dev/provenance/v1",
+        "predicate": {},
+    }, "application/vnd.in-toto+json")
+    attestation = descriptor({"schemaVersion": 2, "config": attest_config, "layers": [predicate]},
                              manifest_type, platform={"os": "unknown", "architecture": "unknown"},
                              annotations={"vnd.docker.reference.type": "attestation-manifest",
                                           "vnd.docker.reference.digest": image["digest"]})
@@ -53,9 +62,17 @@ class NativeImageTest(unittest.TestCase):
         verify_index({"schemaVersion": 2, "manifests": self.manifests}, self.records)
 
     def test_missing_or_replaced_manifest(self):
-        for manifests in (self.manifests[:-1], [*self.manifests, self.manifests[0]]):
+        substituted = json.loads(json.dumps(self.manifests))
+        substituted[0]["digest"] = "sha256:" + "f" * 64
+        for manifests in (self.manifests[:-1], [*self.manifests, self.manifests[0]], substituted):
             with self.assertRaises(ValueError):
                 verify_index({"schemaVersion": 2, "manifests": manifests}, self.records)
+
+    def test_wrong_attestation_subject(self):
+        manifests = json.loads(json.dumps(self.manifests))
+        manifests[1]["annotations"]["vnd.docker.reference.digest"] = manifests[2]["digest"]
+        with self.assertRaises(ValueError):
+            verify_index({"schemaVersion": 2, "manifests": manifests}, self.records)
 
     def test_wrong_platform(self):
         with self.assertRaises(ValueError):
