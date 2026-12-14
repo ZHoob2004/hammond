@@ -86,6 +86,20 @@ func UnshareVehicle(vehicleId, userId string) error {
 func GetVehicleById(vehicleID string) (*db.Vehicle, error) {
 	return db.GetVehicleById(vehicleID)
 }
+// GetVehicleByIdForUser supplies the request-specific, read-only ownership
+// flag without changing the general-purpose vehicle lookup.
+func GetVehicleByIdForUser(vehicleID, userID string) (*db.Vehicle, error) {
+	vehicle, err := GetVehicleById(vehicleID)
+	if err != nil {
+		return nil, err
+	}
+	vehicle.IsOwner, err = db.VehicleOwnedBy(db.DB, vehicleID, userID)
+	if err != nil {
+		return nil, err
+	}
+	return vehicle, nil
+}
+
 func GetFillupsByVehicleId(vehicleId string) (*[]db.Fillup, error) {
 	return db.GetFillupsByVehicleId(vehicleId)
 }

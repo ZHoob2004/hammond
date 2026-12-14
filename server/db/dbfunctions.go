@@ -145,6 +145,23 @@ func GetUserById(id string) (*User, error) {
 	result := DB.Preload(clause.Associations).First(&data, "id=?", id)
 	return &data, result.Error
 }
+// VehicleOwnedBy reports ownership for an active vehicle and active user
+// association. Accept a transaction so callers can enforce ownership in
+// the same database transaction as a mutation.
+func VehicleOwnedBy(tx *gorm.DB, vehicleID, userID string) (bool, error) {
+	if vehicleID == "" || userID == "" {
+		return false, nil
+	}
+	var count int64
+	err := tx.Table("user_vehicles").
+		Joins("JOIN vehicles ON vehicles.id = user_vehicles.vehicle_id").
+		Joins("JOIN users ON users.id = user_vehicles.user_id").
+		Where("user_vehicles.vehicle_id = ? AND user_vehicles.user_id = ? AND user_vehicles.is_owner = ?", vehicleID, userID, true).
+		Where("user_vehicles.deleted_at IS NULL AND vehicles.deleted_at IS NULL AND users.deleted_at IS NULL AND COALESCE(users.is_disabled, 0) = 0").
+		Count(&count).Error
+	return count > 0, err
+}
+
 func GetVehicleById(id string) (*Vehicle, error) {
 	var vehicle Vehicle
 	result := DB.Preload(clause.Associations).Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).First(&vehicle, "id=?", id)

@@ -304,7 +304,7 @@ export default {
         <p class="subtitle">
           {{ [vehicle.make, vehicle.model, $t('fuel.' + vehicle.fuelTypeDetail.key)].join(' | ') }}
 
-          <template v-if="users.length > 1">
+          <template v-if="me && users.length > 1">
             | {{ $t('sharedwith') }} :
             {{
               users
@@ -329,15 +329,16 @@ export default {
           :title="$t('editvehicle')"
           :to="{
             name: 'vehicle-edit',
-            props: { vehicle: vehicle },
-            params: { id: vehicle.id },
+            params: { vehicleId: vehicle.id },
           }"
-        ><b-icon pack="fas" icon="edit" type="is-info"> </b-icon>
-      </b-button>
-        <b-button v-if="vehicle.isOwner" :title="$t('sharevehicle')" @click="showShareVehicleModal">
+        >
+          <b-icon pack="fas" icon="edit" type="is-info"></b-icon>
+          <span>{{ $t('editvehicle') }}</span>
+        </b-button>
+        <b-button v-if="vehicle.isOwner" :title="$t('sharevehicle')" :aria-label="$t('sharevehicle')" @click="showShareVehicleModal">
           <b-icon pack="fas" icon="user-friends" type="is-info"> </b-icon
         ></b-button>
-        <b-button v-if="vehicle.isOwner" :title="$t('deletevehicle')" @click="deleteVehicle">
+        <b-button v-if="vehicle.isOwner" :title="$t('deletevehicle')" :aria-label="$t('deletevehicle')" @click="deleteVehicle">
           <b-icon pack="fas" icon="trash" type="is-danger"> </b-icon
         ></b-button>
       </div>
