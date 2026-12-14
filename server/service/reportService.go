@@ -96,7 +96,10 @@ func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption stri
 			litres, volume := fuelLitres(current)
 			if positiveFinite(distanceKM) {
 				if positiveFinite(float64(current.TotalAmount)) {
-					mileage.CostPerMile = float32(float64(current.TotalAmount) / (distanceKM / common.KmPerMile))
+					cost := float64(current.TotalAmount) / (distanceKM / common.KmPerMile)
+					if positiveFinite(cost) && cost <= math.MaxFloat32 {
+						mileage.CostPerMile = float32(cost)
+					}
 				}
 				if volume && positiveFinite(litres) {
 					switch mileageOption {

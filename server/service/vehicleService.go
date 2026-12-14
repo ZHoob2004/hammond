@@ -2,11 +2,12 @@ package service
 
 import (
 	"fmt"
+	"math"
 
+	"hammond/common"
 	"hammond/db"
 	"hammond/models"
 
-	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -247,22 +248,49 @@ func GetDistinctFuelSubtypesForVehicle(vehicleId string) ([]string, error) {
 	return names, tx.Error
 }
 
-func GetLatestOdoReadingForVehicle(vehicleId string) (int, error) {
-	odoReading := 0
-	latestFillup, err := db.GetLatestExpenseByVehicleId(vehicleId)
-	if err != nil && err != gorm.ErrRecordNotFound {
-		return 0, err
+// GetLatestOdoReadingForVehicle returns the latest positive reading from
+// either history in the caller's distance unit. Date is primary, so an
+// old reading does not override a newer reset or replacement.
+func GetLatestOdoReadingForVehicle(vehicleId string, unit db.DistanceUnit) (int, error) {
+	if unit != db.MILES && unit != db.KILOMETERS {
+		return 0, fmt.Errorf("unsupported target distance unit: %d", unit)
 	}
-	odoReading = latestFillup.OdoReading
-
-	latestExpense, err := db.GetLatestExpenseByVehicleId(vehicleId)
-	if err != nil && err != gorm.ErrRecordNotFound {
-		return 0, err
+	var reading struct {
+		OdoReading int
+		DistanceUnit db.DistanceUnit
 	}
-	if latestExpense.OdoReading > odoReading {
-		odoReading = latestExpense.OdoReading
+	result := db.DB.Raw(`
+		SELECT odo_reading, distance_unit FROM (
+			SELECT odo_reading, distance_unit, date, created_at, id FROM fillups
+			WHERE vehicle_id = ? AND deleted_at IS NULL AND odo_reading > 0
+			UNION ALL
+			SELECT odo_reading, distance_unit, date, created_at, id FROM expenses
+			WHERE vehicle_id = ? AND deleted_at IS NULL AND odo_reading > 0
+		)
+		ORDER BY julianday(date) DESC,
+			CASE distance_unit WHEN 0 THEN odo_reading * 1.609344 ELSE odo_reading END DESC,
+			julianday(created_at) DESC, id DESC
+		LIMIT 1`, vehicleId, vehicleId).Scan(&reading)
+	if result.Error != nil {
+		return 0, result.Error
 	}
-	return odoReading, nil
+	if result.RowsAffected == 0 {
+		return 0, nil
+	}
+	if reading.DistanceUnit != db.MILES && reading.DistanceUnit != db.KILOMETERS {
+		return 0, fmt.Errorf("unsupported recorded distance unit: %d", reading.DistanceUnit)
+	}
+	if reading.DistanceUnit == unit {
+		return reading.OdoReading, nil
+	}
+	value := float64(reading.OdoReading)
+	if unit == db.KILOMETERS {
+		value *= common.KmPerMile
+	} else {
+		value /= common.KmPerMile
+	}
+	// Alerts should not fire before the requested reading is reached.
+	return int(math.Floor(value + 1e-9)), nil
 }
 
 func GetUserStats(userId string, model models.UserStatsQueryModel) ([]models.VehicleStatsModel, error) {

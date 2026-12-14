@@ -1,4 +1,5 @@
 <script>
+import { latestOdometer, refreshLatestOdometer } from '@utils/latest-odometer'
 import Layout from '@layouts/main.vue'
 import QuickEntryDisplay from '@components/quickEntryDisplay.vue'
 import { mapState } from 'vuex'
@@ -64,6 +65,12 @@ export default {
     ...mapState('vehicles', ['fuelUnitMasters', 'fuelTypeMasters', 'vehicles']),
   },
   watch: {
+    selectedVehicle(vehicle, previous) {
+      if (!vehicle || (previous && previous.id === vehicle.id) || this.expense.id) return
+      this.expenseModel.odoReading = latestOdometer(vehicle, this.me.distanceUnit)
+      this.fetchVehicleUsers()
+      this.refreshOdometerDefault()
+    },
     quickEntry: function(newOne, old) {
       if (old == null && newOne !== null) {
         this.processQuickEntry = true
@@ -77,9 +84,13 @@ export default {
     if (!this.expense.id) {
       this.expenseModel = this.getEmptyExpense()
       this.expenseModel.userId = this.me.id
+      this.refreshOdometerDefault()
     }
   },
   methods: {
+    refreshOdometerDefault() {
+      return refreshLatestOdometer(this, 'expenseModel', id => axios.get('/api/vehicles/' + id).then(response => response.data))
+    },
     formatDate(date) {
       const finalFormat = this.me.dateFormat ? this.me.dateFormat : 'MM/dd/yyyy'
       return format(date, finalFormat)
@@ -89,7 +100,7 @@ export default {
         vehicleId: this.selectedVehicle.id,
         amount: null,
         expenseType: '',
-        odoReading: '',
+        odoReading: latestOdometer(this.selectedVehicle, this.me.distanceUnit),
         date: new Date(),
         comments: '',
         userId: '',
@@ -143,6 +154,7 @@ export default {
               duration: 3000,
             })
             this.expenseModel = this.getEmptyExpense()
+            this.refreshOdometerDefault()
             if (this.processQuickEntry) {
               store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {
                 this.quickEntry = null
