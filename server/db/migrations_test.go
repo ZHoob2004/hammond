@@ -50,7 +50,7 @@ func migrationLedger(t *testing.T, conn *gorm.DB) []db.Migration {
 func migrationNames(t *testing.T, conn *gorm.DB, want ...string) {
 	t.Helper()
 	entries := migrationLedger(t, conn)
-	got := make([]string, 0, len(entries))
+	var got []string
 	for _, entry := range entries {
 		got = append(got, entry.Name)
 		if entry.ID == "" || entry.Date.IsZero() {
