@@ -1,8 +1,7 @@
-// Initial current-contract suite. Legacy template-derived tests are tracked
-// in issue #2; they remain in the tree and can be run individually as repaired.
+// All current application unit and component tests.
 module.exports = {
   testEnvironment: 'jsdom',
-  testMatch: ['**/*.ci.unit.js', '**/format-date.unit.js', '**/format-date-relative.unit.js'],
+  testMatch: ['**/*.unit.js'],
   moduleFileExtensions: ['js', 'json', 'vue'],
   transform: {
     '^.+\\.js$': 'babel-jest',

@@ -1,138 +1,30 @@
-describe('@utils/dispatch-action-for-all-modules', () => {
-  beforeEach(() => {
-    jest.resetModules()
-  })
+import dispatchAll from './dispatch-action-for-all-modules'
+import store from '@state/store'
 
-  it('dispatches actions from NOT namespaced modules', () => {
-    jest.doMock('@state/modules', () => ({
-      moduleA: {
-        actions: {
-          someAction: jest.fn(),
-          otherAction: jest.fn(),
-        },
-      },
-      moduleB: {
-        actions: {
-          someAction: jest.fn(),
-          otherAction: jest.fn(),
-        },
-      },
-    }))
+jest.mock('@state/modules', () => ({ __esModule: true, default: {} }))
+jest.mock('@state/store', () => ({ __esModule: true, default: { dispatch: jest.fn() } }))
 
-    require('./dispatch-action-for-all-modules').default('someAction')
+beforeEach(() => store.dispatch.mockClear())
 
-    const { moduleA, moduleB } = require('@state/modules')
-    expect(moduleA.actions.someAction).toHaveBeenCalledTimes(1)
-    expect(moduleB.actions.someAction).toHaveBeenCalledTimes(1)
-    expect(moduleA.actions.otherAction).not.toHaveBeenCalled()
-    expect(moduleB.actions.otherAction).not.toHaveBeenCalled()
-  })
+it('dispatches each namespaced action including deeply nested modules', () => {
+  const action = jest.fn()
+  dispatchAll('init', { modules: {
+    a: { namespaced: true, actions: { init: action }, modules: {
+      b: { namespaced: true, modules: {
+        c: { namespaced: true, actions: { init: action } },
+      } },
+    } },
+    other: { namespaced: true, actions: { different: action } },
+  } })
+  expect(store.dispatch.mock.calls).toEqual([['a/init'], ['a/b/c/init']])
+})
 
-  it('dispatches actions from namespaced modules', () => {
-    jest.doMock('@state/modules', () => ({
-      moduleA: {
-        namespaced: true,
-        actions: {
-          someAction: jest.fn(),
-          otherAction: jest.fn(),
-        },
-      },
-      moduleB: {
-        namespaced: true,
-        actions: {
-          someAction: jest.fn(),
-          otherAction: jest.fn(),
-        },
-      },
-    }))
-
-    require('./dispatch-action-for-all-modules').default('someAction')
-
-    const { moduleA, moduleB } = require('@state/modules')
-    expect(moduleA.actions.someAction).toHaveBeenCalledTimes(1)
-    expect(moduleB.actions.someAction).toHaveBeenCalledTimes(1)
-    expect(moduleA.actions.otherAction).not.toHaveBeenCalled()
-    expect(moduleB.actions.otherAction).not.toHaveBeenCalled()
-  })
-
-  it('dispatches actions from deeply nested NOT namespaced modules', () => {
-    jest.doMock('@state/modules', () => ({
-      moduleA: {
-        actions: {
-          someAction: jest.fn(),
-          otherAction: jest.fn(),
-        },
-        modules: {
-          moduleB: {
-            actions: {
-              someAction: jest.fn(),
-              otherAction: jest.fn(),
-            },
-            modules: {
-              moduleC: {
-                actions: {
-                  someAction: jest.fn(),
-                  otherAction: jest.fn(),
-                },
-              },
-            },
-          },
-        },
-      },
-    }))
-
-    require('./dispatch-action-for-all-modules').default('someAction')
-
-    const { moduleA } = require('@state/modules')
-    const { moduleB } = moduleA.modules
-    const { moduleC } = moduleB.modules
-    expect(moduleA.actions.someAction).toHaveBeenCalledTimes(1)
-    expect(moduleB.actions.someAction).toHaveBeenCalledTimes(1)
-    expect(moduleC.actions.someAction).toHaveBeenCalledTimes(1)
-    expect(moduleA.actions.otherAction).not.toHaveBeenCalled()
-    expect(moduleB.actions.otherAction).not.toHaveBeenCalled()
-    expect(moduleC.actions.otherAction).not.toHaveBeenCalled()
-  })
-
-  it('dispatches actions from deeply nested namespaced modules', () => {
-    jest.doMock('@state/modules', () => ({
-      moduleA: {
-        namespaced: true,
-        actions: {
-          someAction: jest.fn(),
-          otherAction: jest.fn(),
-        },
-        modules: {
-          moduleB: {
-            namespaced: true,
-            actions: {
-              someAction: jest.fn(),
-              otherAction: jest.fn(),
-            },
-            modules: {
-              moduleC: {
-                namespaced: true,
-                actions: {
-                  someAction: jest.fn(),
-                  otherAction: jest.fn(),
-                },
-              },
-            },
-          },
-        },
-      },
-    }))
-
-    require('./dispatch-action-for-all-modules').default('someAction')
-
-    const { moduleA } = require('@state/modules')
-    const { moduleB } = moduleA.modules
-    const { moduleC } = moduleB.modules
-    expect(moduleA.actions.someAction).toHaveBeenCalledTimes(1)
-    expect(moduleB.actions.someAction).toHaveBeenCalledTimes(1)
-    expect(moduleC.actions.someAction).toHaveBeenCalledTimes(1)
-    expect(moduleA.actions.otherAction).not.toHaveBeenCalled()
-    expect(moduleB.actions.otherAction).not.toHaveBeenCalled()
-    expect(moduleC.actions.otherAction).not.toHaveBeenCalled()
-  })
+it('dispatches global actions once even when multiple modules define them', () => {
+  const action = jest.fn()
+  dispatchAll('init', { modules: {
+    a: { actions: { init: action } },
+    b: { modules: { c: { actions: { init: action } } } },
+    d: { namespaced: true, actions: { init: action } },
+  } })
+  expect(store.dispatch.mock.calls).toEqual([['d/init'], ['init']])
 })

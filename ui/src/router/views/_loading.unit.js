@@ -1,7 +1,8 @@
 import Loading from './_loading.vue'
+import { mountView } from '../../../tests/unit/helpers'
 
-describe('@views/loading', () => {
-  it('is a valid view', () => {
-    expect(Loading).toBeAViewComponent()
-  })
+it('renders a loading indicator', () => {
+  const wrapper = mountView(Loading)
+  expect(wrapper.find('base-icon-stub').exists()).toBe(true)
+  wrapper.destroy()
 })
