@@ -15,6 +15,8 @@ func RegisterVehicleController(router *gin.RouterGroup) {
 	router.POST("/vehicles", createVehicle)
 	router.GET("/vehicles", getAllVehicles)
 	router.GET("/vehicles/:id", getVehicleById)
+	router.POST("/vehicles/:id/bulk-units/preview", previewBulkUnits)
+	router.POST("/vehicles/:id/bulk-units/apply", applyBulkUnits)
 	router.PUT("/vehicles/:id", updateVehicle)
 	router.DELETE("/vehicles/:id", deleteVehicle)
 	router.GET("/vehicles/:id/stats", getVehicleStats)
