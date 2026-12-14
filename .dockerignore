@@ -1,0 +1,11 @@
+.git
+.github
+**/node_modules
+**/dist
+**/coverage
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/.env.local
+server/.env
+server/assets

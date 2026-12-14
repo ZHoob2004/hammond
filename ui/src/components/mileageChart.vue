@@ -3,14 +3,13 @@ import { Line } from 'vue-chartjs'
 
 import axios from 'axios'
 import { mapState } from 'vuex'
-import { string } from 'yargs'
 export default {
   extends: Line,
   props: {
     vehicle: { type: Object, required: true },
     since: { type: Date, default: '' },
     user: { type: Object, required: true },
-    mileageOption: { type: string, default: 'litre_100km' },
+    mileageOption: { type: String, default: 'litre_100km' },
   },
   data: function() {
     return {

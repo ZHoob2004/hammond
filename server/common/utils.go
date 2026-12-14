@@ -26,32 +26,29 @@ func RandString(n int) string {
 	return string(b)
 }
 
-// A helper to convert from litres to gallon
+// Volume and distance conversion constants. "Gallon" in the existing
+// conversion helpers denotes the US liquid gallon, not the imperial gallon.
+const (
+	LitresPerUSGallon = 3.785411784
+	LitresPerImperialGallon = 4.54609
+	KmPerMile = 1.609344
+)
+
 func LitreToGallon(litres float32) float32 {
-	gallonConversionFactor :=  0.21997
-	return litres * float32(gallonConversionFactor);
+	return litres / LitresPerUSGallon
 }
 
-// A helper to convert from gallon to litres
 func GallonToLitre(gallons float32) float32 {
-	litreConversionFactor :=  3.785412
-	return gallons * float32(litreConversionFactor);
+	return gallons * LitresPerUSGallon
 }
 
-
-// A helper to convert from km to miles
 func KmToMiles(km float32) float32 {
-	kmConversionFactor :=  0.62137119
-	return km * float32(kmConversionFactor);
+	return km / KmPerMile
 }
 
-// A helper to convert from miles to km
 func MilesToKm(miles float32) float32 {
-	milesConversionFactor := 1.609344
-	return miles * float32(milesConversionFactor);
+	return miles * KmPerMile
 }
-
-
 
 // A Util function to generate jwt_token which can be used in the request header
 func GenToken(id string, role db.Role) (string, string) {

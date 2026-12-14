@@ -1,41 +1,20 @@
-ARG GO_VERSION=1.15.2
-
+ARG GO_VERSION=1.27.5
+ARG ALPINE_VERSION=3.23
 FROM golang:${GO_VERSION}-alpine AS builder
-
-RUN apk update && apk add alpine-sdk git && rm -rf /var/cache/apk/*
-
-RUN mkdir -p /api
+RUN apk add --no-cache build-base git
 WORKDIR /api
-
-COPY go.mod .
-COPY go.sum .
+COPY go.mod go.sum ./
 RUN go mod download
-
 COPY . .
-RUN go build -o ./app ./main.go
+RUN CGO_ENABLED=1 go build -mod=readonly -trimpath -ldflags '-linkmode external -extldflags "-static"' -o /api/app .
 
-FROM alpine:latest
-
-LABEL org.opencontainers.image.source="https://github.com/alfhou/hammond"
-
-ENV CONFIG=/config
-ENV DATA=/assets
-ENV UID=998
-ENV PID=100
-ENV GIN_MODE=release
+FROM alpine:${ALPINE_VERSION}
+LABEL org.opencontainers.image.source="https://github.com/ZHoob2004/hammond"
+ENV CONFIG=/config DATA=/assets UID=998 PID=100 GIN_MODE=release
+RUN apk add --no-cache ca-certificates tzdata && mkdir -p /config /assets /api && chmod 777 /config /assets
 VOLUME ["/config", "/assets"]
-RUN apk update && apk add ca-certificates && rm -rf /var/cache/apk/*
-RUN mkdir -p /config; \
-    mkdir -p /assets; \
-    mkdir -p /api
-
-RUN chmod 777 /config; \
-    chmod 777 /assets
-
 WORKDIR /api
 COPY --from=builder /api/app .
 COPY dist ./dist
-
 EXPOSE 3000
-
 ENTRYPOINT ["./app"]

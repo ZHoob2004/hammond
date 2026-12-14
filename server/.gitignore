@@ -24,3 +24,6 @@ keys/*
 backups/*
 nodemon.json
 dist/*
+
+coverage.html
+coverage.txt
