@@ -9,10 +9,15 @@ it('renders a Font Awesome icon', () => {
 })
 
 it('renders a custom icon using its CSS module class', () => {
+  // Jest does not compile the CSS module; supply the same identity
+  // mapping used by vue-jest in the rendered markup.
   const wrapper = shallowMount(BaseIcon, {
     propsData: { source: 'custom', name: 'some-icon' },
+    mocks: { $style: { iconCustomSomeIcon: 'iconCustomSomeIcon' } },
   })
   expect(wrapper.classes()).toContain('iconCustomSomeIcon')
-  expect(wrapper.vm.customIconClass).toBe('iconCustomSomeIcon')
+  expect(BaseIcon.computed.customIconClass.call({
+    name: 'some-icon', $style: { iconCustomSomeIcon: 'hashed-icon-class' },
+  })).toBe('hashed-icon-class')
   wrapper.destroy()
 })
