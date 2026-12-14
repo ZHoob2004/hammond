@@ -13,5 +13,7 @@ module.exports = {
   coverageDirectory: '<rootDir>/tests/unit/coverage',
   coverageReporters: ['text', 'text-summary', 'html', 'lcov', 'json', 'json-summary'],
   collectCoverageFrom: ['src/**/*.{js,vue}', '!src/**/*.unit.js'],
+  // Floors rounded down from the verified original-script baseline.
+  coverageThreshold: { global: { statements: 22.9, branches: 23.4, functions: 20.1, lines: 22.5 } },
   globals: { 'vue-jest': { experimentalCSSCompile: false } },
 }

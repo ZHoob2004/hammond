@@ -1,16 +1,12 @@
 // Vue 2 SFC coverage: instrument the line-padded original JavaScript
 // before vue-jest appends compiled templates and style injection.
 const fs = require('fs')
-const path = require('path')
 const { createHash } = require('crypto')
 const vueJest = require('@vue/vue2-jest')
 const babelJest = require('babel-jest').default
 
-// Resolve the Istanbul plugin from the locked babel-jest installation.
-// Its normal extension filter does not include .vue files.
-const istanbul = require.resolve('babel-plugin-istanbul', {
-  paths: [path.dirname(require.resolve('babel-jest'))],
-})
+// Istanbul's default extension filter does not include .vue files.
+const istanbul = require.resolve('babel-plugin-istanbul')
 
 module.exports = {
   // Jest must not instrument the generated SFC a second time.
