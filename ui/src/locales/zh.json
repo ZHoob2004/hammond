@@ -91,7 +91,7 @@
     "unit": {
         "long": {
             "litre": "升",
-            "gallon": "加仑",
+            "gallon": "英制加仑",
             "kilowatthour": "千瓦时",
             "kilogram": "千克",
             "usgallon": "美制加仑",
@@ -101,7 +101,7 @@
         },
         "short": {
             "litre": "升",
-            "gallon": "加仑",
+            "gallon": "英加仑",
             "kilowatthour": "度",
             "kilogram": "千克",
             "usgallon": "美加仑",

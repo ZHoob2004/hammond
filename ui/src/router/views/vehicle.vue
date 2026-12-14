@@ -101,11 +101,11 @@ export default {
           },
           {
             label: this.$t('avgfillupqty'),
-            value: `${x.avgFuelQty} ${this.$t('unit.short.' + this.vehicle.fuelUnitDetail.key)}`,
+            value: x.fuelAveragesAvailable === false ? '—' : `${x.avgFuelQty} ${this.$t('unit.short.' + this.vehicle.fuelUnitDetail.key)}`,
           },
           {
             label: this.$t('avgfuelcost'),
-            value: this.$t('per', {
+            value: x.fuelAveragesAvailable === false ? '—' : this.$t('per', {
               0: this.formatCurrency(x.avgFuelPrice, x.currency),
               1: this.$t('unit.short.' + this.vehicle.fuelUnitDetail.key),
             }),
@@ -334,6 +334,9 @@ export default {
         >
           <b-icon pack="fas" icon="edit" type="is-info"></b-icon>
           <span>{{ $t('editvehicle') }}</span>
+        </b-button>
+        <b-button v-if="vehicle.isOwner" tag="router-link" :to="{ name: 'vehicle-bulk-units', params: { vehicleId: vehicle.id } }">
+          {{ $t('bulkunit.title') }}
         </b-button>
         <b-button v-if="vehicle.isOwner" :title="$t('sharevehicle')" :aria-label="$t('sharevehicle')" @click="showShareVehicleModal">
           <b-icon pack="fas" icon="user-friends" type="is-info"> </b-icon

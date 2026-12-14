@@ -68,6 +68,10 @@ export default {
     },
     ...mapState('users', ['me']),
     ...mapState('vehicles', ['fuelUnitMasters', 'fuelTypeMasters', 'vehicles']),
+    fuelPriceLabel() {
+      const key = this.fuelUnitMasters?.[this.fillupModel.fuelUnit]?.key
+      return key ? this.$t('per', { '0': this.$t('price'), '1': this.$t('unit.short.' + key) }) : this.$t('price')
+    },
     filteredFuelSubtypes() {
       if (!this.fillupModel.fuelSubType) {
         return this.fuelSubTypes
@@ -281,7 +285,7 @@ export default {
           </option>
         </b-select>
       </b-field>
-      <b-field :label="$t('per', { '0': $t('price'), '1': $t('unit.short.' + vehicle.fuelUnitDetail.key) })"
+      <b-field :label="fuelPriceLabel"
         ><p class="control">
           <span class="button is-static">{{ me.currency }}</span>
         </p>

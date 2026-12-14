@@ -15,6 +15,8 @@ func RegisterVehicleController(router *gin.RouterGroup) {
 	router.POST("/vehicles", createVehicle)
 	router.GET("/vehicles", getAllVehicles)
 	router.GET("/vehicles/:id", getVehicleById)
+	router.POST("/vehicles/:id/bulk-units/preview", previewBulkUnits)
+	router.POST("/vehicles/:id/bulk-units/apply", applyBulkUnits)
 	router.PUT("/vehicles/:id", updateVehicle)
 	router.DELETE("/vehicles/:id", deleteVehicle)
 	router.GET("/vehicles/:id/stats", getVehicleStats)
@@ -472,9 +474,7 @@ func getVehicleStats(c *gin.Context) {
 			return
 		}
 
-		model := models.VehicleStatsModel{}
-
-		c.JSON(http.StatusOK, model.SetStats(&vehicle.Fillups, &vehicle.Expenses))
+		c.JSON(http.StatusOK, service.GetUnitNormalizedVehicleStats(vehicle))
 
 	} else {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))

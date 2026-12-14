@@ -242,6 +242,28 @@ export default [
     props: (route) => ({ vehicle: route.meta.tmp.vehicle }),
   },
   {
+    path: '/vehicles/:vehicleId/bulk-units',
+    name: 'vehicle-bulk-units',
+    component: () => lazyLoadView(import('@views/bulkUnits.vue')),
+    meta: {
+      authRequired: true,
+      tmp: {},
+      beforeResolve(routeTo, routeFrom, next) {
+        store.dispatch('vehicles/fetchVehicleById', { vehicleId: routeTo.params.vehicleId })
+          .then(vehicle => {
+            if (!vehicle.isOwner) {
+              next({ name: 'vehicle-detail', params: { vehicleId: routeTo.params.vehicleId } })
+              return
+            }
+            routeTo.meta.tmp.vehicle = vehicle
+            next()
+          })
+          .catch(() => next({ name: '404', params: { resource: 'Vehicle' } }))
+      },
+    },
+    props: route => ({ vehicle: route.meta.tmp.vehicle }),
+  },
+  {
     path: '/vehicles/:vehicleId/fillup',
     name: 'vehicle-create-fillup',
     component: () => lazyLoadView(import('@views/createFillup.vue')),
