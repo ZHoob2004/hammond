@@ -274,4 +274,17 @@ func TestImportAPI(t *testing.T) {
 	fillups := decode[[]db.Fillup](t, h.request(t, "GET", "/vehicles/"+v.ID+"/fillups", token, nil, 200))
 	if len(fillups) != 6 { t.Fatalf("expected 6 fillups, got %d", len(fillups)) }
 	if fillups[0].Source != "Fuelly" || fillups[1].Source != "Generic Import" || fillups[0].FuelUnit != db.US_GALLON || fillups[1].FuelUnit != db.US_GALLON { t.Fatal(fillups[:2]) }
+	// Fuelly CSVs do not carry an unambiguous unit field. Import must
+	// continue to honor the configured vehicle fuel unit without guessing.
+	for i, unit := range []db.FuelUnit{db.GALLON, db.LITRE} {
+		if err := db.DB.Model(&db.Vehicle{}).Where("id = ?", v.ID).UpdateColumn("fuel_unit", unit).Error; err != nil {
+			t.Fatal(err)
+		}
+		date := fmt.Sprintf("2024-02-0%d", 6+i)
+		h.upload(t, "/import/fuelly", token, "fuelly.csv", header+strings.Replace(gas, "2024-02-05", date, 1), nil, 200)
+		got := decode[[]db.Fillup](t, h.request(t, "GET", "/vehicles/"+v.ID+"/fillups", token, nil, 200))
+		if got[0].FuelUnit != unit || got[0].FuelQuantity != 10 || got[0].Source != "Fuelly" {
+			t.Fatalf("import changed configured unit or recorded quantity: %+v", got[0])
+		}
+	}
 }

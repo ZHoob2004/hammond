@@ -23,7 +23,7 @@ export default {
   },
   computed: {
     unitOptions() {
-      return bulkUnitOptions(this.filters.kind)
+      return bulkUnitOptions(this.filters.kind, this.filters.mode)
     },
     rows() {
       return this.previewResult ? this.previewResult.rows : []
@@ -63,7 +63,11 @@ export default {
       this.confirmed = false
     },
     changeKind() {
-      this.filters = initialBulkFilters({ kind: this.filters.kind })
+      this.filters = initialBulkFilters({ kind: this.filters.kind, mode: this.filters.mode })
+    },
+    changeMode() {
+      const { kind, mode, fromUnit, toUnit, fromDate, toDate } = this.filters
+      this.filters = { ...initialBulkFilters({ kind, mode, from: fromUnit, to: toUnit }), fromDate, toDate }
     },
     unitLabel(unit) {
       const option = this.unitOptions.find(option => option.value === unit)
@@ -156,7 +160,7 @@ export default {
               <div class="column is-half">
                 <label class="label" for="bulk-mode">{{ $t('bulkunit.mode') }}</label>
                 <div class="select is-fullwidth">
-                  <select id="bulk-mode" v-model="filters.mode">
+                  <select id="bulk-mode" v-model="filters.mode" @change="changeMode">
                     <option value="convert">{{ $t('bulkunit.convert') }}</option>
                     <option value="relabel">{{ $t('bulkunit.relabel') }}</option>
                   </select>
@@ -216,7 +220,7 @@ export default {
                 <tbody>
                   <tr v-for="row in rows" :key="row.key">
                     <td><input v-model="selectedKeys" type="checkbox" :value="row.key" :disabled="busy" :aria-label="$t('bulkunit.selectrecord') + ' ' + row.key"></td>
-                    <td>{{ $t(row.kind === 'fillup' ? 'createfillup' : 'createexpense') }}</td>
+                    <td>{{ $t(row.kind === 'fillup' ? 'bulkunit.fillup' : 'bulkunit.expense') }}</td>
                     <td>{{ displayDate(row.date) }}</td>
                     <template v-if="filters.kind === 'fuel'">
                       <td>{{ row.beforeQuantity }} {{ unitLabel(filters.fromUnit) }}<br>{{ row.currency }} {{ row.beforePrice }} / {{ unitLabel(filters.fromUnit) }}</td>

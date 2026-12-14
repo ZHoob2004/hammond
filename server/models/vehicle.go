@@ -83,6 +83,7 @@ type CreateVehicleAttachmentModel struct {
 }
 
 type VehicleStatsModel struct {
+	FuelAveragesAvailable *bool `json:"fuelAveragesAvailable,omitempty"`
 	CountFillups        int     `json:"countFillups"`
 	CountExpenses       int     `json:"countExpenses"`
 	ExpenditureFillups  float32 `json:"expenditureFillups"`

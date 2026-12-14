@@ -13,7 +13,11 @@ it('uses only compatible liquid-volume and odometer units with different source 
 it('offers historical correction only for compatible changed defaults, with account fallback', () => {
   expect(bulkDefaultOffers({ fuelUnit: 1, distanceUnit: null }, { fuelUnit: 2, distanceUnit: 1 }, 0))
     .toEqual([{ kind: 'fuel', from: 1, to: 2 }, { kind: 'odometer', from: 0, to: 1 }])
-  expect(bulkDefaultOffers({ fuelUnit: 3, distanceUnit: 1 }, { fuelUnit: 2, distanceUnit: null }, 1)).toEqual([])
+  expect(bulkDefaultOffers({ fuelUnit: 3, distanceUnit: 1 }, { fuelUnit: 2, distanceUnit: null }, 1))
+    .toEqual([{ kind: 'fuel', from: 3, to: 2, mode: 'relabel' }])
+  expect(bulkUnitOptions('fuel', 'relabel').map(x => x.value)).toEqual([0, 1, 2, 3, 4, 5])
+  expect(initialBulkFilters({ kind: 'fuel', mode: 'relabel', from: '4', to: '2' }))
+    .toMatchObject({ mode: 'relabel', fromUnit: 4, toUnit: 2 })
   expect(bulkDefaultOffers(null, {}, 0)).toEqual([])
 })
 

@@ -50,6 +50,17 @@ func bulkFactor(req models.BulkUnitRequest) (float64, error) {
 	var factor float64
 	switch req.Kind {
 	case "fuel":
+		if _, ok := db.FuelUnitDetails[db.FuelUnit(*req.FromUnit)]; !ok {
+			return 0, bulkInvalid("unknown source fuel unit")
+		}
+		if _, ok := db.FuelUnitDetails[db.FuelUnit(*req.ToUnit)]; !ok {
+			return 0, bulkInvalid("unknown target fuel unit")
+		}
+		// Metadata corrections do not convert physical dimensions. An
+		// explicit relabel can repair any supported incorrectly tagged unit.
+		if req.Mode == "relabel" {
+			return 1, nil
+		}
 		from, a := volumeFactor(*req.FromUnit)
 		to, b := volumeFactor(*req.ToUnit)
 		if !a || !b {

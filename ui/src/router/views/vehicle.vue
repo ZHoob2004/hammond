@@ -101,11 +101,11 @@ export default {
           },
           {
             label: this.$t('avgfillupqty'),
-            value: `${x.avgFuelQty} ${this.$t('unit.short.' + this.vehicle.fuelUnitDetail.key)}`,
+            value: x.fuelAveragesAvailable === false ? '—' : `${x.avgFuelQty} ${this.$t('unit.short.' + this.vehicle.fuelUnitDetail.key)}`,
           },
           {
             label: this.$t('avgfuelcost'),
-            value: this.$t('per', {
+            value: x.fuelAveragesAvailable === false ? '—' : this.$t('per', {
               0: this.formatCurrency(x.avgFuelPrice, x.currency),
               1: this.$t('unit.short.' + this.vehicle.fuelUnitDetail.key),
             }),

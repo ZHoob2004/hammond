@@ -48,6 +48,7 @@ func TestBulkFuelUnitCorrection(t *testing.T) {
 		return decode[[]models.MileageModel](t, h.request(t, "GET", p+"/mileage?since=2024-01-01T00%3A00%3A00Z&mileageOption=mpg", admin, nil, 200))
 	}
 	beforeReport := report()
+	beforeStats := decode[[]models.VehicleStatsModel](t, h.request(t, "GET", p+"/stats", admin, nil, 200))
 	req := unitRequest("fuel", "convert", int(db.US_GALLON), int(db.GALLON))
 	req.FromDate, req.ToDate = "2024-01-15", "2024-01-15"
 	h.request(t, "POST", p+"/bulk-units/preview", "", req, 401)
@@ -106,6 +107,14 @@ func TestBulkFuelUnitCorrection(t *testing.T) {
 		}
 	}
 	h.request(t, "POST", p+"/bulk-units/apply", admin, apply, 409)
+	afterStats := decode[[]models.VehicleStatsModel](t, h.request(t, "GET", p+"/stats", admin, nil, 200))
+	if len(beforeStats) != 1 || len(afterStats) != 1 ||
+		afterStats[0].FuelAveragesAvailable == nil || !*afterStats[0].FuelAveragesAvailable ||
+		math.Abs(float64(afterStats[0].AvgFuelQty-beforeStats[0].AvgFuelQty)) > 1e-5 ||
+		math.Abs(float64(afterStats[0].AvgFuelPrice-beforeStats[0].AvgFuelPrice)) > 1e-5 ||
+		afterStats[0].ExpenditureTotal != beforeStats[0].ExpenditureTotal {
+		t.Fatalf("physical volume conversion distorted summary: %+v vs %+v", afterStats, beforeStats)
+	}
 	afterReport := report()
 	if len(afterReport) != len(beforeReport) {
 		t.Fatal("report length changed")
@@ -288,6 +297,7 @@ func TestBulkUnitValidationStalenessAndRollback(t *testing.T) {
 	badDate.FromDate, badDate.ToDate = "2024-02-02", "2024-02-01"
 	h.request(t, "POST", p+"/bulk-units/preview", admin, badDate, 422)
 	h.send(t, "POST", p+"/bulk-units/preview", admin, "application/json", []byte("{"), 422)
+	h.send(t, "POST", p+"/bulk-units/apply", admin, "application/json", []byte("{"), 422)
 	pv := preview(req)
 	old := pv.Rows[0]
 	apply := models.BulkUnitApplyRequest{BulkUnitRequest: req, PreviewToken: pv.PreviewToken, SelectedKeys: previewKeys(pv)}

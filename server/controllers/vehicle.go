@@ -474,9 +474,7 @@ func getVehicleStats(c *gin.Context) {
 			return
 		}
 
-		model := models.VehicleStatsModel{}
-
-		c.JSON(http.StatusOK, model.SetStats(&vehicle.Fillups, &vehicle.Expenses))
+		c.JSON(http.StatusOK, service.GetUnitNormalizedVehicleStats(vehicle))
 
 	} else {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
