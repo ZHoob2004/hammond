@@ -1,6 +1,7 @@
 import Home from './home.vue'
 import { mountView } from '../../../tests/unit/helpers'
 
+jest.mock('axios', () => ({ get: jest.fn(), post: jest.fn() }))
 jest.mock('@state/store', () => ({ __esModule: true, default: { dispatch: jest.fn() } }))
 
 const mountHome = vehicles => mountView(Home, {

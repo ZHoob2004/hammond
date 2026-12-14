@@ -3,8 +3,8 @@ import NavBarRoutes from './nav-bar-routes.vue'
 
 it('renders static and dynamic titles and only positive badges', () => {
   const localVue = createLocalVue()
-  localVue.component('BaseLink', { props: ['to'], template: '<span class="test-link"><slot /></span>' })
-  localVue.component('b-tag', { template: '<span class="test-badge"><slot /></span>' })
+  localVue.component('BaseLink', { props: ['to'], render(h) { return h('span', { class: 'test-link' }, this.$slots.default) } })
+  localVue.component('b-tag', { render(h) { return h('span', { class: 'test-badge' }, this.$slots.default) } })
   const routes = [
     { name: 'home', title: 'Home' },
     { name: 'quick', title: () => 'Quick entries', badge: () => 3 },

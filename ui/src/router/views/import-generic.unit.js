@@ -1,5 +1,7 @@
 import ImportGeneric from './import-generic.vue'
 
+jest.mock('axios', () => ({ post: jest.fn() }))
+
 const methods = ImportGeneric.methods
 
 function create(rows, fullTank = false) {

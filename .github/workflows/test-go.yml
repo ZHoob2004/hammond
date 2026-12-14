@@ -114,7 +114,8 @@ jobs:
       - name: Real-browser regression tests
         env:
           HAMMOND_E2E_ARTIFACTS: ${{ runner.temp }}/hammond-browser-artifacts
-        run: "$RUNNER_TEMP/hammond-e2e/bin/python" scripts/browser_test.py http://127.0.0.1:3000
+        run: |
+          "$RUNNER_TEMP/hammond-e2e/bin/python" scripts/browser_test.py http://127.0.0.1:3000
       - uses: actions/upload-artifact@v7
         if: always()
         with:
