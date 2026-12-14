@@ -230,12 +230,12 @@ class BrowserRegression(unittest.TestCase):
                 (count === null || chart.data.datasets[0].data.length === count);
             }""", arg={"start": start, "count": count})
 
-        assert_bounds("2026-11-14T00:00:00Z", 2)
+        assert_bounds("2026-11-14T00:00:00Z", 3)
         for option, start, count in [
             ("this_week", "2026-12-14T00:00:00Z", 0),
-            ("this_month", "2026-12-01T00:00:00Z", 2),
-            ("past_3_months", "2026-09-14T00:00:00Z", 2),
-            ("this_year", "2026-01-01T00:00:00Z", 2),
+            ("this_month", "2026-12-01T00:00:00Z", 3),
+            ("past_3_months", "2026-09-14T00:00:00Z", 3),
+            ("this_year", "2026-01-01T00:00:00Z", 3),
             ("all_time", "2024-06-01T00:00:00Z", 3),
         ]:
             with self.page.expect_response(lambda response: "/mileage?" in response.url and response.ok):
