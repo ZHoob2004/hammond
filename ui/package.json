@@ -53,6 +53,7 @@
     "@vue/vue2-jest": "^27.0.0",
     "autoprefixer": "^10.4.20",
     "babel-jest": "^27.5.1",
+    "babel-loader": "^8.4.1",
     "cross-env": "^7.0.1",
     "eslint": "^8.57.1",
     "eslint-config-prettier": "^8.10.0",

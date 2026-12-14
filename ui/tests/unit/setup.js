@@ -20,9 +20,7 @@ _.mixin({
 // Configure Axios
 // ===
 
-// Force Axios to use the XHR adapter so that it behaves
-// more like it would in a browser environment.
-axios.defaults.adapter = require('axios/lib/adapters/xhr')
+// Axios 1.x selects its browser XHR adapter automatically under jsdom.
 
 // ===
 // Configure Vue

@@ -97,6 +97,8 @@ jobs:
           cache-dependency-path: server/go.sum
       - run: go build -mod=readonly -trimpath ./...
       - run: go test -mod=readonly -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
+      - name: Validate standalone synthetic fixture generator
+        run: go run -mod=readonly ./cmd/fixture -config "$RUNNER_TEMP/hammond-example"
       - name: Coverage summary
         run: |
           go tool cover -func=coverage.out | tee coverage.txt

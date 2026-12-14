@@ -2,7 +2,7 @@
 
 ## Toolchains
 
-Go 1.27.5 with CGO enabled, Node.js 22 LTS, Vue CLI 5 / Webpack 5, Vue 2.7.16, Jest 27 and Alpine 3.23. Use a C compiler for SQLite. The Vue 3 migration and backend dependency/security audit are deliberately separate changes.
+Go 1.27.5 with CGO enabled, Node.js 22 LTS, Vue CLI 5 / Webpack 5, Vue 2.7.16, Jest 27, Babel Loader 8.4+ (OpenSSL 3 compatibility) and Alpine 3.23. Use a C compiler for SQLite. The Vue 3 migration and backend dependency/security audit are deliberately separate changes.
 
 During the initial modernization branch bootstrap, CI resolves and commits updated dependency lockfiles. Remove that temporary branch-only workflow before merging. Thereafter update locks intentionally; normal builds use npm ci and Go -mod=readonly.
 
