@@ -90,62 +90,31 @@ jobs:
 
   container:
     needs: [backend, frontend]
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            machine: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+    name: container (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    env:
+      ARCH: ${{ matrix.arch }}
+      EXPECTED_MACHINE: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: hammond:ci
-          cache-from: type=gha,scope=hammond-ci
-          cache-to: type=gha,mode=max,scope=hammond-ci
-      - name: Exercise the built container using synthetic records
+      - name: Verify native runner
         run: |
-          docker run -d --name hammond-ci -p 127.0.0.1:3000:3000 -e JWT_SECRET=ci-only-not-a-production-secret hammond:ci
-          python3 scripts/smoke.py http://127.0.0.1:3000
-      - name: Install pinned browser regression runner
-        run: |
-          python3 -m venv "$RUNNER_TEMP/hammond-e2e"
-          "$RUNNER_TEMP/hammond-e2e/bin/pip" install -r scripts/requirements-e2e.txt
-          "$RUNNER_TEMP/hammond-e2e/bin/python" -m playwright install --with-deps chromium
-      - name: Real-browser regression tests
-        env:
-          HAMMOND_E2E_ARTIFACTS: ${{ runner.temp }}/hammond-browser-artifacts
-        run: |
-          "$RUNNER_TEMP/hammond-e2e/bin/python" scripts/browser_test.py http://127.0.0.1:3000
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: browser-test-diagnostics
-          path: ${{ runner.temp }}/hammond-browser-artifacts
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Container diagnostics
-        if: failure()
-        run: docker logs hammond-ci || true
-      - name: Clean up
-        if: always()
-        run: docker rm -fv hammond-ci || true
-
-  publish:
-    needs: [backend, frontend, container]
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'release'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: docker/setup-qemu-action@v4
+          set -eu
+          test "$(uname -m)" = "$EXPECTED_MACHINE"
+          echo "Native runner: $(uname -m); target: linux/$ARCH"
       - uses: docker/setup-buildx-action@v4
       - uses: docker/metadata-action@v6
         id: meta
@@ -154,7 +123,116 @@ jobs:
           flavor: latest=false
           tags: |
             type=sha,format=long
-            type=raw,value=edge,enable=${{ github.event_name == 'push' }}
+            type=raw,value=edge,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+            type=ref,event=tag
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+      - uses: docker/build-push-action@v7
+        id: build
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          tags: hammond:ci
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=min
+          outputs: type=oci,dest=${{ runner.temp }}/hammond.oci.tar
+          cache-from: type=gha,scope=hammond-native-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=hammond-native-${{ matrix.arch }}
+      - name: Install OCI image transport
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+      - name: Load and verify the native image
+        run: |
+          archive="$RUNNER_TEMP/hammond.oci.tar"
+          python3 scripts/native_image.py inspect "$archive" "$ARCH" > "$RUNNER_TEMP/native-image.json"
+          skopeo --override-os linux --override-arch "$ARCH" copy "oci-archive:$archive" docker-daemon:hammond:ci
+          expected="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["config_digest"])' "$RUNNER_TEMP/native-image.json") linux/$ARCH"
+          actual="$(docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' hammond:ci)"
+          test "$actual" = "$expected"
+          echo "Verified tested image: $actual"
+      - name: Exercise the native production image using synthetic records
+        run: |
+          docker run -d --name hammond-ci -p 127.0.0.1:3000:3000 -e JWT_SECRET=ci-only-not-a-production-secret hammond:ci
+          python3 scripts/smoke.py http://127.0.0.1:3000
+      - name: Install pinned browser regression runner
+        if: matrix.arch == 'amd64'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/hammond-e2e"
+          "$RUNNER_TEMP/hammond-e2e/bin/pip" install -r scripts/requirements-e2e.txt
+          "$RUNNER_TEMP/hammond-e2e/bin/python" -m playwright install --with-deps chromium
+      - name: Real-browser regression tests
+        if: matrix.arch == 'amd64'
+        env:
+          HAMMOND_E2E_ARTIFACTS: ${{ runner.temp }}/hammond-browser-artifacts
+        run: |
+          "$RUNNER_TEMP/hammond-e2e/bin/python" scripts/browser_test.py http://127.0.0.1:3000
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.arch == 'amd64'
+        with:
+          name: browser-test-diagnostics
+          path: ${{ runner.temp }}/hammond-browser-artifacts
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Save validated OCI image
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/hammond.oci.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Container diagnostics
+        if: failure()
+        run: docker logs hammond-ci || true
+      - name: Clean up
+        if: always()
+        run: docker rm -fv hammond-ci || true
+
+  validate-manifest:
+    needs: [backend, frontend, container]
+    if: "!((github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'release')"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      registry:
+        image: registry:3
+        ports:
+          - 5000:5000
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify local registry
+        run: curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://localhost:5000/v2/
+      - uses: ./.github/actions/assemble-native-images
+        with:
+          tags: |
+            localhost:5000/hammond:ci
+            localhost:5000/hammond:sha-${{ github.sha }}
+          local-registry: 'true'
+
+  publish:
+    needs: [backend, frontend, container]
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          tags: |
+            type=sha,format=long
+            type=raw,value=edge,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
             type=ref,event=tag
             type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
       - uses: docker/login-action@v4
@@ -162,12 +240,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
+      - uses: ./.github/actions/assemble-native-images
         with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
           tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=hammond-ci
-          cache-to: type=gha,mode=max,scope=hammond-release
