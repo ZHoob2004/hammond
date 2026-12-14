@@ -6,7 +6,7 @@ This guide has been written with Ubuntu in mind. If you are using any other flav
 
 ## Install Go and Node
 
-Hammond is built using Go and VueJS which means GO and Node would be needed to compile and build the source code. Hammond is written with Go 1.15/ Node v14 so any version equal to or above this should be good to go. 
+Hammond is built using Go and VueJS which means GO and Node would be needed to compile and build the source code. Use Go 1.27.5 and Node.js 22 (see ui/.nvmrc). CGO and a C compiler are required for SQLite. 
 
 If you already have Go and Node installed on your machine, you can skip to the next step.
 
@@ -26,7 +26,7 @@ Following steps will only work if Go and Node are installed and configured prope
 ## Clone from Git
 
 ``` bash
-git clone --depth 1 https://github.com/alfhou/hammond
+git clone --depth 1 https://github.com/ZHoob2004/hammond
 ```
 
 ## Build and Copy dependencies
@@ -52,7 +52,7 @@ Go back to the root of the hammond folder.
 
 ``` bash
 cd ui
-npm install
+npm ci
 npm run build
 mv dist /usr/local/bin/hammond 
 ```
@@ -132,7 +132,7 @@ Go back to the root of the hammond folder.
 
 ``` bash
 cd ui
-npm install
+npm ci
 npm run build
 mv dist /usr/local/bin/hammond 
 ```

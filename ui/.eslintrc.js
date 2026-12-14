@@ -1,7 +1,7 @@
 module.exports = {
   root: true,
   parserOptions: {
-    sourceType: 'script',
+    sourceType: 'module',
   },
   extends: [
     // https://github.com/vuejs/eslint-plugin-vue#bulb-rules
@@ -10,8 +10,7 @@ module.exports = {
     'standard',
     // https://github.com/prettier/eslint-config-prettier
     'prettier',
-    'prettier/standard',
-    'prettier/vue',
+    
   ],
   rules: {
     // Only allow debugger in development
@@ -56,7 +55,7 @@ module.exports = {
     {
       files: ['src/**/*', 'tests/unit/**/*', 'tests/e2e/**/*'],
       parserOptions: {
-        parser: 'babel-eslint',
+        parser: '@babel/eslint-parser',
         sourceType: 'module',
       },
       env: {
@@ -66,7 +65,7 @@ module.exports = {
     {
       files: ['**/*.unit.js'],
       parserOptions: {
-        parser: 'babel-eslint',
+        parser: '@babel/eslint-parser',
         sourceType: 'module',
       },
       env: { jest: true },

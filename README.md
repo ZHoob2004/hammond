@@ -83,13 +83,13 @@ The easiest way to run Hammond is to run it as a docker container.
 Simple setup without mounted volumes (for testing and evaluation)
 
 ```sh
-  docker run -d -p 3000:3000 --name=hammond alfhou/hammond
+  docker run -d -p 3000:3000 --name=hammond ghcr.io/zhoob2004/hammond:latest
 ```
 
 Binding local volumes to the container
 
 ```sh
-   docker run -d -p 3000:3000 --name=hammond -v "/host/path/to/assets:/assets" -v "/host/path/to/config:/config"  alfhou/hammond
+   docker run -d -p 3000:3000 --name=hammond -v "/host/path/to/assets:/assets" -v "/host/path/to/config:/config"  ghcr.io/zhoob2004/hammond:latest
 ```
 
 ### Using Docker-Compose
@@ -101,7 +101,7 @@ to update the volume and port binding and run the following command
 version: '2.1'
 services:
   hammond:
-    image: alfhou/hammond
+    image: ghcr.io/zhoob2004/hammond:latest
     container_name: hammond
     volumes:
       - /path/to/config:/config
@@ -170,6 +170,10 @@ Once done you will be taken to the login page.
 
 Go through the settings page once and change relevant settings before you start adding vehicles and expenses.
 
+## CI and development
+
+See [CI and testing](docs/ci.md) for toolchain versions, synthetic test data, coverage and image tags. See [development backlog](docs/backlog.md) for known issues and planned changes.
+
 ## Contributing
 
 ### Dev Setup
@@ -184,7 +188,7 @@ In the `server/` directory run the command `go run main.go`.
 After some initial
 setup, the server should be listening on at port `3000`.
 
-Next, open a new terminal. Navigate to the `ui/` directory and run `npm install`.
+Next, open a new terminal. Navigate to the `ui/` directory and run `npm ci`.
 This will install all the dependencies for the frontend.
 After the command is done running, run `npm run dev`. After some output, the
 frontend should be accessible at `http://localhost:8080`.

@@ -1,41 +1,31 @@
-ARG GO_VERSION=1.20.6
+# syntax=docker/dockerfile:1
+ARG GO_VERSION=1.27.5
+ARG NODE_VERSION=22
+ARG ALPINE_VERSION=3.23
+
 FROM golang:${GO_VERSION}-alpine AS builder
-RUN apk update && apk add alpine-sdk git && rm -rf /var/cache/apk/*
-RUN mkdir -p /api
+RUN apk add --no-cache build-base git
 WORKDIR /api
-COPY ./server/go.mod .
-COPY ./server/go.sum .
+COPY server/go.mod server/go.sum ./
 RUN go mod download
-COPY ./server .
-RUN go build -o ./app ./main.go
+COPY server/ ./
+RUN CGO_ENABLED=1 go build -mod=readonly -trimpath -ldflags '-linkmode external -extldflags "-static"' -o /api/app .
 
-FROM node:16-alpine as build-stage
+# The generated static UI is architecture independent.
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm AS ui-builder
 WORKDIR /app
-COPY ./ui/package*.json ./
-RUN apk add --no-cache autoconf automake build-base nasm libc6-compat python3 py3-pip make g++ libpng-dev zlib-dev pngquant
-
-RUN npm install
-COPY ./ui .
+COPY ui/package.json ui/package-lock.json ui/.npmrc ./
+RUN npm ci --no-audit --no-fund
+COPY ui/ ./
 RUN npm run build
 
-
-FROM alpine:latest
-LABEL org.opencontainers.image.source="https://github.com/alfhou/hammond"
-ENV CONFIG=/config
-ENV DATA=/assets
-ENV UID=998
-ENV PID=100
-ENV GIN_MODE=release
+FROM alpine:${ALPINE_VERSION}
+LABEL org.opencontainers.image.source="https://github.com/ZHoob2004/hammond"
+ENV CONFIG=/config DATA=/assets UID=998 PID=100 GIN_MODE=release
+RUN apk add --no-cache ca-certificates tzdata && mkdir -p /config /assets /api && chmod 777 /config /assets
 VOLUME ["/config", "/assets"]
-RUN apk update && apk add ca-certificates tzdata && rm -rf /var/cache/apk/*
-RUN mkdir -p /config; \
-    mkdir -p /assets; \
-    mkdir -p /api
-RUN chmod 777 /config; \
-    chmod 777 /assets
 WORKDIR /api
 COPY --from=builder /api/app .
-#COPY dist ./dist
-COPY --from=build-stage /app/dist ./dist
+COPY --from=ui-builder /app/dist ./dist
 EXPOSE 3000
 ENTRYPOINT ["./app"]

@@ -1,0 +1,39 @@
+# CI and development
+
+## Toolchains
+
+Go 1.27.5 with CGO enabled, Node.js 22 LTS, Vue CLI 5 / Webpack 5, Vue 2.7.16, Jest 27 and Alpine 3.23. Use a C compiler for SQLite. The Vue 3 migration and backend dependency/security audit are deliberately separate changes.
+
+During the initial modernization branch bootstrap, CI resolves and commits updated dependency lockfiles. Remove that temporary branch-only workflow before merging. Thereafter update locks intentionally; normal builds use npm ci and Go -mod=readonly.
+
+## Local tests
+
+From the repository root:
+
+    cd server
+    go test -mod=readonly -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
+    go tool cover -html=coverage.out -o coverage.html
+
+    cd ../ui
+    npm ci
+    npm run test:ci
+    npm run build
+
+The current-contract Jest suite runs alongside the existing date utility tests. The old template-derived tests and Cypress specifications are not yet passing/current: issue #2 tracks migration. Coverage measures application sources, not merely the test files. No arbitrary minimum is enforced until a baseline exists.
+
+## Synthetic database
+
+The integration suite constructs temporary SQLite databases using the real application migrations. To create a reusable example database (never point this command at an existing database):
+
+    cd server
+    go run ./cmd/fixture -config /tmp/hammond-example
+
+Use admin@example.test or driver@example.test, with password fixture-only-password. All sample records are fictional and include shared vehicles, mile/km odometers, same-day fillups, a partial and missed fillup, an imported entry, and an expense. Fuel economy tests generate additional unit-combination fixtures including imperial gallons. No uploaded/production DB or actual identifiers are included.
+
+The container smoke test initializes a clean app, logs in, creates a vehicle, creates two timed fillups and an expense, and checks the real API and report.
+
+## Image publishing
+
+PRs and branch pushes build and test; only successful master builds and published releases publish multiarch (amd64/arm64) images to ghcr.io/zhoob2004/hammond. No Docker Hub credentials are needed. Tags: edge for master, sha-<full commit> for immutable version identification, the Git release tag, and latest for non-prerelease releases.
+
+GitHub Actions uploads Go and Jest coverage reports. Browser-based regression tests and remaining legacy tests are tracked separately in issues #2 and #4.

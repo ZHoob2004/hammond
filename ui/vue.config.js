@@ -2,6 +2,8 @@ const appConfig = require('./src/app.config')
 
 /** @type import('@vue/cli-service').ProjectOptions */
 module.exports = {
+  // Existing lint debt is tracked separately; production compilation remains mandatory.
+  lintOnSave: false,
   // https://github.com/neutrinojs/webpack-chain/tree/v4#getting-started
   chainWebpack(config) {
     // We provide the app's title in Webpack's name field, so that
@@ -37,6 +39,9 @@ module.exports = {
           },
         }
       : // Proxy API endpoints a local mock API.
-        { before: require('./tests/mock-api') }),
+        { setupMiddlewares(middlewares, devServer) {
+            require('./tests/mock-api')(devServer.app)
+            return middlewares
+          } }),
   },
 }

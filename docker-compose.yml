@@ -1,7 +1,7 @@
 version: "2.1"
 services:
   hammond:
-    image: alfhou/hammond
+    image: ghcr.io/zhoob2004/hammond:latest
     container_name: hammond
     environment:
       - JWT_SECRET=somethingverystrong
