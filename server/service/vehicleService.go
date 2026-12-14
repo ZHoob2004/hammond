@@ -8,6 +8,7 @@ import (
 	"hammond/db"
 	"hammond/models"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -236,25 +237,29 @@ func UpdateFillup(fillupId string, model models.UpdateFillupRequest) error {
 	}
 	unit, err := editedDistanceUnit(toUpdate.DistanceUnit, model.DistanceUnit)
 	if err != nil { return err }
-	// Explicit fields keep zero (miles) and intentional zero odometer values.
-	updates := map[string]interface{}{
-		"vehicle_id": model.VehicleID,
-		"fuel_unit": *model.FuelUnit,
-		"fuel_quantity": model.FuelQuantity,
-		"per_unit_price": model.PerUnitPrice,
-		"total_amount": model.TotalAmount,
-		"odo_reading": model.OdoReading,
-		"is_tank_full": model.IsTankFull,
-		"has_missed_fillup": model.HasMissedFillup,
-		"comments": model.Comments,
-		"filling_station": model.FillingStation,
-		"user_id": model.UserID,
-		"fuel_sub_type": model.FuelSubType,
-		"date": model.Date,
-		"distance_unit": unit,
-	}
-	if model.HasMissedFillup == nil { delete(updates, "has_missed_fillup") }
-	return db.DB.Model(toUpdate).Updates(updates).Error
+	// Retain the established typed update path; the explicit unit change
+	// is atomic with the other fields and can persist the zero enum (miles).
+	return db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&toUpdate).Updates(db.Fillup{
+		VehicleID:       model.VehicleID,
+		FuelUnit:        *model.FuelUnit,
+		FuelQuantity:    model.FuelQuantity,
+		PerUnitPrice:    model.PerUnitPrice,
+		TotalAmount:     model.TotalAmount,
+		OdoReading:      model.OdoReading,
+		IsTankFull:      model.IsTankFull,
+		HasMissedFillup: model.HasMissedFillup,
+		Comments:        model.Comments,
+		FillingStation:  model.FillingStation,
+		UserID:          model.UserID,
+		FuelSubType:     model.FuelSubType,
+		Date:            model.Date,
+		}).Error; err != nil { return err }
+		if model.DistanceUnit != nil {
+			return tx.Model(&toUpdate).Update("distance_unit", unit).Error
+		}
+		return nil
+	})
 }
 
 func UpdateExpense(fillupId string, model models.UpdateExpenseRequest) error {
@@ -264,18 +269,23 @@ func UpdateExpense(fillupId string, model models.UpdateExpenseRequest) error {
 	}
 	unit, err := editedDistanceUnit(toUpdate.DistanceUnit, model.DistanceUnit)
 	if err != nil { return err }
-	// Explicit fields keep zero (miles) and intentional zero odometer values.
-	updates := map[string]interface{}{
-		"vehicle_id": model.VehicleID,
-		"amount": model.Amount,
-		"odo_reading": model.OdoReading,
-		"expense_type": model.ExpenseType,
-		"comments": model.Comments,
-		"user_id": model.UserID,
-		"date": model.Date,
-		"distance_unit": unit,
-	}
-	return db.DB.Model(toUpdate).Updates(updates).Error
+	// Retain the established typed update path; the explicit unit change
+	// is atomic with the other fields and can persist the zero enum (miles).
+	return db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&toUpdate).Updates(db.Expense{
+		VehicleID:   model.VehicleID,
+		Amount:      model.Amount,
+		OdoReading:  model.OdoReading,
+		ExpenseType: model.ExpenseType,
+		Comments:    model.Comments,
+		UserID:      model.UserID,
+		Date:        model.Date,
+		}).Error; err != nil { return err }
+		if model.DistanceUnit != nil {
+			return tx.Model(&toUpdate).Update("distance_unit", unit).Error
+		}
+		return nil
+	})
 }
 
 func DeleteFillupById(fillupId string) error {
