@@ -9,3 +9,7 @@
 *.db-shm
 *.sqlite
 *.sqlite3
+
+# Local browser regression diagnostics
+/browser-artifacts/
+__pycache__/

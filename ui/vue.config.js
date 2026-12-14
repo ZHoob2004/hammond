@@ -27,21 +27,10 @@ module.exports = {
   },
   // Configure Webpack's dev server.
   // https://cli.vuejs.org/guide/cli-service.html
+  // Use a real local backend, never the obsolete template mock API.
   devServer: {
-    ...(process.env.API_BASE_URL
-      ? // Proxy API endpoints to the production base URL.
-        {
-          proxy: {
-            '/api': {
-              target: process.env.API_BASE_URL,
-              // pathRewrite: { '^/api': '/' },
-            },
-          },
-        }
-      : // Proxy API endpoints a local mock API.
-        { setupMiddlewares(middlewares, devServer) {
-            require('./tests/mock-api')(devServer.app)
-            return middlewares
-          } }),
+    proxy: {
+      '/api': { target: process.env.API_BASE_URL || 'http://localhost:3000' },
+    },
   },
 }

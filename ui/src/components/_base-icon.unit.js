@@ -1,30 +1,23 @@
+import { mount, shallowMount } from '@vue/test-utils'
 import BaseIcon from './_base-icon.vue'
 
-describe('@components/_base-icon', () => {
-  it('renders a font-awesome icon', () => {
-    const { element } = mount(BaseIcon, {
-      propsData: {
-        name: 'sync',
-      },
-    })
+it('renders a Font Awesome icon', () => {
+  const wrapper = mount(BaseIcon, { propsData: { name: 'sync' } })
+  expect(wrapper.find('svg').exists()).toBe(true)
+  expect(wrapper.find('svg').classes()).toContain('svg-inline--fa')
+  wrapper.destroy()
+})
 
-    expect(element.tagName).toEqual('svg')
-    expect(element.classList).toContain('svg-inline--fa', 'fa-sync', 'fa-w-16')
+it('renders a custom icon using its CSS module class', () => {
+  // Jest does not compile the CSS module; supply the same identity
+  // mapping used by vue-jest in the rendered markup.
+  const wrapper = shallowMount(BaseIcon, {
+    propsData: { source: 'custom', name: 'some-icon' },
+    mocks: { $style: { iconCustomSomeIcon: 'iconCustomSomeIcon' } },
   })
-
-  it('renders a custom icon', () => {
-    const { element } = shallowMount(BaseIcon, {
-      ...createComponentMocks({
-        style: {
-          iconCustomSomeIcon: 'generated-class-name',
-        },
-      }),
-      propsData: {
-        source: 'custom',
-        name: 'some-icon',
-      },
-    })
-
-    expect(element.className).toEqual('generated-class-name')
-  })
+  expect(wrapper.classes()).toContain('iconCustomSomeIcon')
+  expect(BaseIcon.computed.customIconClass.call({
+    name: 'some-icon', $style: { iconCustomSomeIcon: 'hashed-icon-class' },
+  })).toBe('hashed-icon-class')
+  wrapper.destroy()
 })

@@ -1,64 +1,42 @@
-import * as usersModule from './users'
+import axios from 'axios'
+import { actions, mutations } from './users'
 
-describe('@state/modules/users', () => {
-  it('exports a valid Vuex module', () => {
-    expect(usersModule).toBeAVuexModule()
-  })
+jest.mock('axios', () => ({ get: jest.fn() }))
+const user = { id: 'test-user', email: 'admin@example.test', name: 'Example user', currency: 'USD' }
 
-  describe('in a store when logged in', () => {
-    let store
-    beforeEach(() => {
-      store = createModuleStore(usersModule, {
-        currentUser: validUserExample,
-      })
-    })
+beforeEach(() => jest.resetAllMocks())
 
-    it('actions.fetchUser returns the current user without fetching it again', () => {
-      expect.assertions(2)
-
-      const axios = require('axios')
-      const originalAxiosGet = axios.get
-      axios.get = jest.fn()
-
-      return store.dispatch('fetchUser', { username: 'admin' }).then((user) => {
-        expect(user).toEqual(validUserExample)
-        expect(axios.get).not.toHaveBeenCalled()
-        axios.get = originalAxiosGet
-      })
-    })
-
-    it('actions.fetchUser rejects with 400 when provided a bad username', () => {
-      expect.assertions(1)
-
-      return store
-        .dispatch('fetchUser', { username: 'bad-username' })
-        .catch((error) => {
-          expect(error.response.status).toEqual(400)
-        })
-    })
-  })
-
-  describe('in a store when logged out', () => {
-    let store
-    beforeEach(() => {
-      store = createModuleStore(usersModule)
-    })
-
-    it('actions.fetchUser rejects with 401', () => {
-      expect.assertions(1)
-
-      return store
-        .dispatch('fetchUser', { username: 'admin' })
-        .catch((error) => {
-          expect(error.response.status).toEqual(401)
-        })
-    })
-  })
+it('returns a cached current account without fetching it again', async () => {
+  expect(await actions.me({ state: { me: user }, commit: jest.fn() })).toEqual(user)
+  expect(axios.get).not.toHaveBeenCalled()
 })
 
-const validUserExample = {
-  id: 1,
-  username: 'admin',
-  name: 'Vue Master',
-  token: 'valid-token-for-admin',
-}
+it.each(['me','forceMe'])('fetches account details via %s', async action => {
+  axios.get.mockResolvedValue({ data: user })
+  const state = { me: action === 'me' ? null : { id: 'old' } }
+  const commit = jest.fn((name, value) => mutations[name](state, value))
+  expect(await actions[action]({ state, commit })).toEqual(user)
+  expect(axios.get).toHaveBeenCalledWith('/api/me')
+  expect(state.me).toEqual(user)
+})
+
+it('clears cached account information on unauthorized responses', async () => {
+  axios.get.mockRejectedValue({ response: { status: 401 } })
+  const commit = jest.fn()
+  expect(await actions.forceMe({ state: { me: user }, commit })).toBeNull()
+  expect(commit).toHaveBeenCalledWith('CACHE_MY_USER', null)
+})
+
+it('lists users through the current API', async () => {
+  axios.get.mockResolvedValue({ data: [user] })
+  expect(await actions.users()).toEqual([user])
+  expect(axios.get).toHaveBeenCalledWith('/api/users')
+})
+
+it('only fetches current account at initialization when signed in', () => {
+  const dispatch = jest.fn()
+  actions.init({ dispatch, rootState: { auth: { currentUser: null } } })
+  expect(dispatch).not.toHaveBeenCalled()
+  actions.init({ dispatch, rootState: { auth: { currentUser: user } } })
+  expect(dispatch).toHaveBeenCalledWith('me')
+})

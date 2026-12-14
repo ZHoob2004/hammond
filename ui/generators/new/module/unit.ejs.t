@@ -8,6 +8,11 @@ to: src/state/modules/<%= h.changeCase.kebab(name) %>.unit.js
 
 describe('@state/modules/<%= fileName %>', () => {
   it('exports a valid Vuex module', () => {
-    expect(<%= importName %>).toBeAVuexModule()
+    expect(<%= importName %>).toEqual(expect.objectContaining({
+      state: expect.any(Object),
+      getters: expect.any(Object),
+      mutations: expect.any(Object),
+      actions: expect.any(Object),
+    }))
   })
 })

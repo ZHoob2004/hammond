@@ -47,6 +47,9 @@ jobs:
           go tool cover -func=coverage.out | tee coverage.txt
           go tool cover -html=coverage.out -o coverage.html
           { echo '### Go coverage'; echo '~~~'; tail -1 coverage.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Enforce backend coverage floor
+        run: |
+          awk '/^total:/ { found=1; pct=$NF; sub(/%$/, "", pct); if (pct+0 < 50) { print "Backend coverage below 50%: " pct "%"; exit 1 } } END { if (!found) exit 1 }' coverage.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -106,6 +109,23 @@ jobs:
         run: |
           docker run -d --name hammond-ci -p 127.0.0.1:3000:3000 -e JWT_SECRET=ci-only-not-a-production-secret hammond:ci
           python3 scripts/smoke.py http://127.0.0.1:3000
+      - name: Install pinned browser regression runner
+        run: |
+          python3 -m venv "$RUNNER_TEMP/hammond-e2e"
+          "$RUNNER_TEMP/hammond-e2e/bin/pip" install -r scripts/requirements-e2e.txt
+          "$RUNNER_TEMP/hammond-e2e/bin/python" -m playwright install --with-deps chromium
+      - name: Real-browser regression tests
+        env:
+          HAMMOND_E2E_ARTIFACTS: ${{ runner.temp }}/hammond-browser-artifacts
+        run: |
+          "$RUNNER_TEMP/hammond-e2e/bin/python" scripts/browser_test.py http://127.0.0.1:3000
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: browser-test-diagnostics
+          path: ${{ runner.temp }}/hammond-browser-artifacts
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Container diagnostics
         if: failure()
         run: docker logs hammond-ci || true

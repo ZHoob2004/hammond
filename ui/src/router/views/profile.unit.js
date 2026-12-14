@@ -1,17 +1,10 @@
 import Profile from './profile.vue'
+import { mountView } from '../../../tests/unit/helpers'
 
-describe('@views/profile', () => {
-  it('is a valid view', () => {
-    expect(Profile).toBeAViewComponentUsing({ user: { name: '' } })
-  })
-
-  it(`includes the provided user's name`, () => {
-    const { element } = shallowMountView(Profile, {
-      propsData: {
-        user: { name: 'My Name' },
-      },
-    })
-
-    expect(element.textContent).toMatch(/My Name\s+Profile/)
-  })
+it('renders the supplied profile name and metadata', () => {
+  const user = { name: 'Example driver' }
+  const wrapper = mountView(Profile, { propsData: { user } })
+  expect(wrapper.text()).toContain(user.name)
+  expect(Profile.page.call({ user }).title).toBe(user.name)
+  wrapper.destroy()
 })
