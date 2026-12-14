@@ -8,6 +8,7 @@ export default {
   props: {
     vehicle: { type: Object, required: true },
     since: { type: Date, required: true },
+    allTime: { type: Boolean, default: false },
     user: { type: Object, required: true },
     mileageOption: { type: String, default: 'litre_100km' },
     axis: { type: String, default: 'distance' },
@@ -42,7 +43,11 @@ export default {
   },
   methods: {
     showChart() {
-      const { data, options } = buildMileageChart(this.chartData, this.mileageOption, this.axis, this.distanceUnit)
+      const { data, options } = buildMileageChart(this.chartData, this.mileageOption, this.axis, this.distanceUnit, {
+        since: this.since,
+        allTime: this.allTime,
+        fillups: this.vehicle?.fillups || [],
+      })
       this.renderChart(data, options)
     },
     async fetchMileage() {

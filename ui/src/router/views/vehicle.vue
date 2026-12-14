@@ -2,7 +2,7 @@
 import Layout from '@layouts/main.vue'
 import { parseAndFormatDateTime } from '@utils/format-date'
 import { mapState } from 'vuex'
-import { addDays, addMonths } from 'date-fns'
+import { mileageStartDate } from '@utils/mileage-range'
 import axios from 'axios'
 import currencyFormatter from 'currency-formatter'
 import store from '@state/store'
@@ -280,31 +280,7 @@ export default {
       })
     },
     getStartDate() {
-      const toDate = new Date()
-      switch (this.dateRangeOption) {
-        case 'this_week':
-          var currentDayOfWeek = toDate.getDay()
-          var toSubtract = 0
-          if (currentDayOfWeek === 0) {
-            toSubtract = -6
-          }
-          if (currentDayOfWeek > 1) {
-            toSubtract = -1 * (currentDayOfWeek - 1)
-          }
-          return addDays(toDate, toSubtract)
-        case 'this_month':
-          return new Date(toDate.getFullYear(), toDate.getMonth(), 1)
-        case 'past_30_days':
-          return addDays(toDate, -30)
-        case 'past_3_months':
-          return addMonths(toDate, -3)
-        case 'this_year':
-          return new Date(toDate.getFullYear(), 0, 1)
-        case 'all_time':
-          return new Date(1969, 4, 20)
-        default:
-          return new Date(1969, 4, 20)
-      }
+      return mileageStartDate(this.dateRangeOption)
     },
   },
 }
@@ -566,6 +542,7 @@ export default {
         class="mileage-chart-frame"
         :vehicle="vehicle"
         :since="mileageSince"
+        :all-time="dateRangeOption === 'all_time'"
         :user="me"
         :mileage-option="mileageOption"
         :axis="mileageAxis"

@@ -48,7 +48,7 @@ it('does not connect backwards across an odometer reset or draw invalid readings
 })
 
 it('renders the selected chart and redraws on axis or unit changes', () => {
-  const vm = { chartData: rows, mileageOption: 'mpg', axis: 'time', distanceUnit: 0, renderChart: jest.fn() }
+  const vm = { chartData: rows, mileageOption: 'mpg', axis: 'time', distanceUnit: 0, since: new Date('2024-01-01'), allTime: false, vehicle: {}, renderChart: jest.fn() }
   MileageChart.methods.showChart.call(vm)
   expect(vm.renderChart.mock.calls[0][0].datasets[0].data[0].x).toBe(Date.parse(rows[1].date))
   vm.showChart = jest.fn()
@@ -91,4 +91,39 @@ it('handles an empty/error response and invalidates outstanding requests on dest
   log.mockRestore()
   MileageChart.beforeDestroy.call(vm)
   expect(vm.requestSerial).toBe(3)
+})
+
+it('keeps the full selected range even with sparse or empty mileage observations', () => {
+  const range = { since: new Date(2024, 0, 1), now: new Date(2024, 0, 31, 14, 30) }
+  for (const records of [rows, []]) {
+    const result = buildMileageChart(records, 'mpg', 'time', 0, range)
+    expect(result.options.scales.xAxes[0].ticks).toMatchObject({
+      min: new Date(2024, 0, 1).getTime(), max: new Date(2024, 0, 31, 23, 59, 59, 999).getTime(),
+      reverse: false, autoSkip: false,
+    })
+    expect(result.data.datasets[0].data).toHaveLength(records.length)
+  }
+  const distance = buildMileageChart(rows, 'mpg', 'distance', 0, range)
+  expect(distance.options.scales.xAxes[0].ticks.min).toBeUndefined()
+  expect(distance.options.scales.xAxes[0].ticks.max).toBeUndefined()
+})
+
+it('uses the first recorded fillup rather than the sentinel for all-time bounds', () => {
+  const range = {
+    since: new Date(1969, 4, 20), allTime: true, now: new Date(2024, 1, 1),
+    fillups: [{ date: new Date(2023, 11, 1, 12).toISOString() }],
+  }
+  const result = buildMileageChart(rows, 'mpg', 'time', 0, range)
+  const ticks = result.options.scales.xAxes[0].ticks
+  expect(ticks.min).toBe(new Date(2023, 11, 1).getTime())
+  expect(ticks.max).toBe(new Date(2024, 1, 1, 23, 59, 59, 999).getTime())
+})
+
+it('clips out-of-window observations rather than extending the date bounds', () => {
+  const range = { since: new Date('2024-01-15T00:00:00Z'), now: new Date('2024-01-15T22:00:00Z') }
+  const result = buildMileageChart(rows, 'mpg', 'time', 0, range)
+  const { min, max } = result.options.scales.xAxes[0].ticks
+  expect(result.data.datasets[0].data.map(p => p.x)).toEqual(
+    rows.map(r => Date.parse(r.date)).filter(x => x >= min && x <= max).sort((a,b) => a-b)
+  )
 })
