@@ -48,7 +48,7 @@ it('does not connect backwards across an odometer reset or draw invalid readings
 })
 
 it('renders the selected chart and redraws on axis or unit changes', () => {
-  const vm = { chartData: rows, mileageOption: 'mpg', axis: 'time', distanceUnit: 0, since: new Date('2024-01-01'), allTime: false, vehicle: {}, renderChart: jest.fn() }
+  const vm = { chartData: rows, effectiveMileageOption: 'mpg', axis: 'time', distanceUnit: 0, since: new Date('2024-01-01'), allTime: false, vehicle: {}, renderChart: jest.fn() }
   MileageChart.methods.showChart.call(vm)
   expect(vm.renderChart.mock.calls[0][0].datasets[0].data[0].x).toBe(Date.parse(rows[1].date))
   vm.showChart = jest.fn()
@@ -63,9 +63,9 @@ it('fetches once per stable query and ignores out-of-order responses', async () 
   let resolveOld
   axios.get.mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve })).mockResolvedValueOnce({ data: rows })
   const since = new Date('2024-01-01T00:00:00Z')
-  const vm = { vehicle: { id: 'vehicle' }, since, mileageOption: 'mpg', requestSerial: 0, showChart: jest.fn() }
+  const vm = { vehicle: { id: 'vehicle' }, since, effectiveMileageOption: 'mpg', requestSerial: 0, showChart: jest.fn() }
   const old = MileageChart.methods.fetchMileage.call(vm)
-  vm.mileageOption = 'km_litre'
+  vm.effectiveMileageOption = 'km_litre'
   await MileageChart.methods.fetchMileage.call(vm)
   expect(axios.get).toHaveBeenLastCalledWith('/api/vehicles/vehicle/mileage', { params: { since, mileageOption: 'km_litre' } })
   resolveOld({ data: [] })
@@ -79,7 +79,7 @@ it('fetches once per stable query and ignores out-of-order responses', async () 
 })
 
 it('handles an empty/error response and invalidates outstanding requests on destruction', async () => {
-  const vm = { vehicle:{ id:'vehicle' }, since:new Date(), mileageOption:'mpg', requestSerial:0, showChart:jest.fn() }
+  const vm = { vehicle:{ id:'vehicle' }, since:new Date(), effectiveMileageOption:'mpg', requestSerial:0, showChart:jest.fn() }
   axios.get.mockResolvedValueOnce({data:null})
   await MileageChart.methods.fetchMileage.call(vm)
   expect(vm.chartData).toEqual([])

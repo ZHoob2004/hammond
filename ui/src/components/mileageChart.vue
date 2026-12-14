@@ -3,6 +3,7 @@ import { Line } from 'vue-chartjs'
 import axios from 'axios'
 import { buildMileageChart } from '@utils/mileage-chart'
 import { vehicleDistanceUnit } from '@utils/distance-unit'
+import { fuelEconomyFormat } from '@utils/fuel-economy'
 
 export default {
   extends: Line,
@@ -11,15 +12,18 @@ export default {
     since: { type: Date, required: true },
     allTime: { type: Boolean, default: false },
     user: { type: Object, required: true },
-    mileageOption: { type: String, default: 'litre_100km' },
+    mileageOption: { type: String, default: null },
     axis: { type: String, default: 'distance' },
   },
   data() {
     return { chartData: [], requestSerial: 0 }
   },
   computed: {
+    effectiveMileageOption() {
+      return fuelEconomyFormat(this.mileageOption || this.user?.fuelEconomyFormat)
+    },
     requestKey() {
-      return [this.vehicle.id, this.since.getTime(), this.mileageOption].join('|')
+      return [this.vehicle.id, this.since.getTime(), this.effectiveMileageOption].join('|')
     },
     distanceUnit() {
       return vehicleDistanceUnit(this.vehicle, this.user)
@@ -44,7 +48,7 @@ export default {
   },
   methods: {
     showChart() {
-      const { data, options } = buildMileageChart(this.chartData, this.mileageOption, this.axis, this.distanceUnit, {
+      const { data, options } = buildMileageChart(this.chartData, this.effectiveMileageOption, this.axis, this.distanceUnit, {
         since: this.since,
         allTime: this.allTime,
         fillups: this.vehicle?.fillups || [],
@@ -56,7 +60,7 @@ export default {
       this.chartData = []
       try {
         const response = await axios.get('/api/vehicles/' + this.vehicle.id + '/mileage', {
-          params: { since: this.since, mileageOption: this.mileageOption },
+          params: { since: this.since, mileageOption: this.effectiveMileageOption },
         })
         if (serial !== this.requestSerial) return
         this.chartData = response.data || []

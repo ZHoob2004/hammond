@@ -15,6 +15,7 @@ type User struct {
 	Currency     string       `json:"currency"`
 	DistanceUnit DistanceUnit `json:"distanceUnit"`
 	DateFormat   string       `json:"dateFormat"`
+	FuelEconomyFormat string `json:"fuelEconomyFormat" gorm:"not null;default:litre_100km"`
 	Role         Role         `json:"role"`
 	Name         string       `json:"name"`
 	Vehicles     []Vehicle    `gorm:"many2many:user_vehicles;" json:"vehicles"`
@@ -22,12 +23,16 @@ type User struct {
 }
 
 func (b *User) MarshalJSON() ([]byte, error) {
+	user := *b
+	if !ValidFuelEconomyFormat(user.FuelEconomyFormat) {
+		user.FuelEconomyFormat = DefaultFuelEconomyFormat
+	}
 	return json.Marshal(struct {
 		User
 		RoleDetail         EnumDetail `json:"roleDetail"`
 		DistanceUnitDetail EnumDetail `json:"distanceUnitDetail"`
 	}{
-		User:               *b,
+		User:               user,
 		RoleDetail:         b.RoleDetail(),
 		DistanceUnitDetail: b.DistanceUnitDetail(),
 	})

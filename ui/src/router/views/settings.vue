@@ -3,6 +3,7 @@ import Layout from '@layouts/main.vue'
 import { mapState } from 'vuex'
 import store from '@state/store'
 import axios from 'axios'
+import { FUEL_ECONOMY_OPTIONS, fuelEconomyFormat } from '@utils/fuel-economy'
 
 export default {
   page: {
@@ -25,8 +26,10 @@ export default {
         currency: this.me.currency,
         distanceUnit: this.me.distanceUnit,
         dateFormat: this.me.dateFormat,
+        fuelEconomyFormat: fuelEconomyFormat(this.me.fuelEconomyFormat),
       },
       tryingToSave: false,
+      fuelEconomyOptions: FUEL_ECONOMY_OPTIONS,
       changePassModel: {
         old: '',
         new: '',
@@ -57,6 +60,14 @@ export default {
             .indexOf(this.settingsModel.currency.toLowerCase()) >= 0
         )
       })
+    },
+  },
+  watch: {
+    'me.fuelEconomyFormat'(value, previous) {
+      // Do not overwrite an unsaved choice when the account loads.
+      if (this.settingsModel.fuelEconomyFormat === fuelEconomyFormat(previous)) {
+        this.settingsModel.fuelEconomyFormat = fuelEconomyFormat(value)
+      }
     },
   },
   methods: {
@@ -155,6 +166,13 @@ export default {
             <b-select v-model.number="settingsModel.distanceUnit" placeholder="Distance Unit" required expanded>
               <option v-for="(option, key) in distanceUnitMasters" :key="key" :value="key">
                 {{ `${$t('unit.long.' + option.key)} (${$t('unit.short.' + option.key)})` }}
+              </option>
+            </b-select>
+          </b-field>
+          <b-field :label="$t('defaultfueleconomy')">
+            <b-select v-model="settingsModel.fuelEconomyFormat" required expanded>
+              <option v-for="option in fuelEconomyOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
               </option>
             </b-select>
           </b-field>

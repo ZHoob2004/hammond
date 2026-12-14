@@ -285,5 +285,51 @@ class BrowserRegression(unittest.TestCase):
         expect(self.page.get_by_text("1000 Mi", exact=True)).to_be_visible()
 
 
+    def test_08_saved_fuel_economy_preference(self):
+        self.login()
+        self.page.goto("/settings")
+        selector = self.page.locator('select:has(option[value="mpg"])')
+        expect(selector).to_have_value("litre_100km")
+        selector.select_option("mpg")
+        with self.page.expect_response(lambda r: r.url.endswith("/api/me/settings") and r.ok):
+            self.page.locator("form").first.locator('button[type="submit"]').click()
+        self.page.reload()
+        expect(selector).to_have_value("mpg")
+        token = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")
+        headers = {"Authorization": token}
+        vehicles = self.page.request.get("/api/me/vehicles", headers=headers).json()
+        first = next(v for v in vehicles if v["registration"] == "CI-001")
+        second = next(v for v in vehicles if v["registration"] == "CAL-001")
+        self.page.goto(f"/vehicles/{first['id']}")
+        expect(selector).to_have_value("mpg")
+        self.page.wait_for_function("""() => {
+          const vm = document.querySelector('.mileage-chart-frame')?.__vue__;
+          return vm && vm.$data._chart && vm.$data._chart.data.datasets[0].label.includes('MPG (US)');
+        }""")
+        selector.select_option("km_litre")
+        expect(selector).to_have_value("km_litre")
+        self.assertEqual(self.page.request.get("/api/me", headers=headers).json()["fuelEconomyFormat"], "mpg")
+        self.page.reload()
+        expect(selector).to_have_value("mpg")
+        self.page.goto(f"/vehicles/{second['id']}")
+        expect(selector).to_have_value("mpg")
+
+        # A different account in the same browser must not inherit the
+        # previous account's cached preference.
+        response = self.page.request.post("/api/register", headers=headers, data={
+            "email": "preference-driver@example.test", "name": "Preference driver",
+            "password": "preference-test-password", "role": 1,
+        })
+        self.assertEqual(response.status, 201, response.text())
+        self.page.get_by_text("Log out", exact=True).click()
+        expect(self.page.locator('input[name="username"]')).to_be_visible()
+        self.page.locator('input[name="username"]').fill("preference-driver@example.test")
+        self.page.locator('input[name="password"]').fill("preference-test-password")
+        self.page.locator('button[type="submit"]').click()
+        expect(self.page).to_have_url(BASE + "/")
+        self.page.goto("/settings")
+        expect(selector).to_have_value("litre_100km")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

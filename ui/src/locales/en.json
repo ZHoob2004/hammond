@@ -42,6 +42,7 @@
   "vehicleodometerunit": "Vehicle odometer unit",
   "inheritdistanceunit": "Use account distance unit",
     "dateformat": "Date Format",
+  "defaultfueleconomy": "Default fuel economy format",
     "createnow": "Create Now",
     "yourvehicles": "Your Vehicles",
     "menu": {

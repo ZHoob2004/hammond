@@ -42,8 +42,7 @@ export const actions = {
   saveUserSettings({ commit, dispatch }, { settings }) {
     return axios.post(`/api/me/settings`, { ...settings }).then((response) => {
       const data = response.data
-      dispatch('users/forceMe', {}, { root: true }).then((data) => {})
-      return data
+      return dispatch('users/forceMe', {}, { root: true }).then(() => data)
     })
   },
 }
