@@ -102,10 +102,23 @@ func TestLegacyMigrationsWithAndWithoutVIN(t *testing.T) {
 				migrationExec(t, conn, "INSERT INTO vehicles (id,nickname) VALUES ('legacy','Legacy vehicle')")
 			}
 
+			// An upgrade must not rebuild the legacy users table or discard
+			// database objects not declared in GORM's models.
+			migrationExec(t, conn, "CREATE INDEX legacy_user_email ON users(email)")
+			migrationExec(t, conn, "CREATE TABLE legacy_audit (email text)")
+			migrationExec(t, conn, "CREATE TRIGGER legacy_user_audit AFTER UPDATE OF email ON users BEGIN INSERT INTO legacy_audit VALUES (NEW.email); END")
 			if err := db.Migrate(); err != nil {
 				t.Fatal(err)
 			}
 			migrationNames(t, conn, emailMigration, disableMigration, vinMigration)
+			var auditCount int64
+			if err := conn.Raw("SELECT count(*) FROM legacy_audit").Scan(&auditCount).Error; err != nil || auditCount != 2 {
+				t.Fatalf("legacy trigger not preserved: count=%d err=%v", auditCount, err)
+			}
+			var indexCount int64
+			if err := conn.Raw("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'legacy_user_email'").Scan(&indexCount).Error; err != nil || indexCount != 1 {
+				t.Fatalf("legacy index not preserved: count=%d err=%v", indexCount, err)
+			}
 			var vehicle db.Vehicle
 			if err := conn.Where("id = ?", "legacy").First(&vehicle).Error; err != nil {
 				t.Fatal(err)
@@ -145,6 +158,13 @@ func TestLegacyMigrationsWithAndWithoutVIN(t *testing.T) {
 			}
 			if !reflect.DeepEqual(before, migrationLedger(t, conn)) {
 				t.Fatal("migration ledger changed on restart")
+			}
+			migrationExec(t, conn, "UPDATE users SET email = 'preserved@example.test' WHERE id = 'legacy'")
+			if err := conn.Raw("SELECT count(*) FROM legacy_audit").Scan(&auditCount).Error; err != nil || auditCount != 3 {
+				t.Fatalf("legacy trigger lost on restart: count=%d err=%v", auditCount, err)
+			}
+			if err := conn.Raw("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'legacy_user_email'").Scan(&indexCount).Error; err != nil || indexCount != 1 {
+				t.Fatalf("legacy index lost on restart: count=%d err=%v", indexCount, err)
 			}
 		})
 	}

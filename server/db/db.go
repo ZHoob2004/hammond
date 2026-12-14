@@ -41,7 +41,7 @@ func Init() (*gorm.DB, error) {
 // Migrate updates the current schema and applies historical migrations.
 // Never start serving requests if any migration step failed.
 func Migrate() error {
-	if err := DB.AutoMigrate(&Attachment{}, &QuickEntry{}, &User{}, &Vehicle{}, &UserVehicle{}, &VehicleAttachment{}, &Fillup{}, &Expense{}, &Setting{}, &JobLock{}, &Migration{}); err != nil {
+	if err := migrateSchema(DB); err != nil {
 		return fmt.Errorf("auto-migrate schema: %w", err)
 	}
 	if err := DB.SetupJoinTable(&User{}, "Vehicles", &UserVehicle{}); err != nil {
