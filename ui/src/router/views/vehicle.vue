@@ -335,6 +335,9 @@ export default {
           <b-icon pack="fas" icon="edit" type="is-info"></b-icon>
           <span>{{ $t('editvehicle') }}</span>
         </b-button>
+        <b-button v-if="vehicle.isOwner" tag="router-link" :to="{ name: 'vehicle-bulk-units', params: { vehicleId: vehicle.id } }">
+          {{ $t('bulkunit.title') }}
+        </b-button>
         <b-button v-if="vehicle.isOwner" :title="$t('sharevehicle')" :aria-label="$t('sharevehicle')" @click="showShareVehicleModal">
           <b-icon pack="fas" icon="user-friends" type="is-info"> </b-icon
         ></b-button>

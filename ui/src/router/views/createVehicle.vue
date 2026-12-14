@@ -2,6 +2,8 @@
 import Layout from '@layouts/main.vue'
 import { mapState } from 'vuex'
 import axios from 'axios'
+import store from '@state/store'
+import { bulkDefaultOffers } from '@utils/bulk-units'
 
 export default {
   page: {
@@ -24,6 +26,8 @@ export default {
       showMore: false,
       myVehicles: [],
       vehicleModel: {},
+      savedDefaults: null,
+      bulkOffers: [],
     }
   },
 
@@ -39,6 +43,7 @@ export default {
       this.vehicleModel = this.getEmptyVehicle(this.vehicle)
     }
     this.myVehicles = this.vehicles
+    this.savedDefaults = { fuelUnit: this.vehicleModel.fuelUnit, distanceUnit: this.vehicleModel.distanceUnit }
   },
   methods: {
     getEmptyVehicle(veh) {
@@ -82,7 +87,9 @@ export default {
               type: 'is-success',
               duration: 3000,
             })
-            // this.vehicleModel = this.getEmptyVehicle()
+            this.bulkOffers = bulkDefaultOffers(this.savedDefaults, this.vehicleModel, this.me.distanceUnit)
+            this.savedDefaults = { fuelUnit: this.vehicleModel.fuelUnit, distanceUnit: this.vehicleModel.distanceUnit }
+            store.dispatch('vehicles/fetchVehicles').catch(() => {})
           })
           .catch((ex) => {
             this.$buefy.toast.open({
@@ -186,7 +193,7 @@ export default {
         <b-button
           tag="button"
           native-type="submit"
-          :disabled="tryingToCreate"
+          :disabled="tryingToCreate || !me"
           type="is-primary"
           expanded
         >
@@ -198,5 +205,20 @@ export default {
         </p>
       </b-field>
     </form>
+    <section v-if="vehicle.id && vehicle.isOwner" class="box mt-4">
+      <h2 class="title is-5">{{ $t('bulkunit.title') }}</h2>
+      <p>{{ $t('bulkunit.defaulthelp') }}</p>
+      <div class="buttons mt-3">
+        <router-link class="button" :to="{ name: 'vehicle-bulk-units', params: { vehicleId: vehicle.id } }">
+          {{ $t('bulkunit.title') }}
+        </router-link>
+        <router-link
+          v-for="offer in bulkOffers" :key="offer.kind" class="button is-link"
+          :to="{ name: 'vehicle-bulk-units', params: { vehicleId: vehicle.id }, query: offer }"
+        >
+          {{ $t(offer.kind === 'fuel' ? 'bulkunit.offerfuel' : 'bulkunit.offerodometer') }}
+        </router-link>
+      </div>
+    </section>
   </Layout>
 </template>
