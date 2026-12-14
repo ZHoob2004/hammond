@@ -41,6 +41,8 @@ export const actions = {
 
     return axios.post('/api/login', { email: username, password }).then((response) => {
       const user = response.data
+      // Preferences are account-specific; never carry the previous account's cache into login.
+      commit('users/CACHE_MY_USER', null, { root: true })
       commit('SET_CURRENT_USER', user)
       dispatch('vehicles/fetchMasters', null, { root: true })
       return user
@@ -50,6 +52,7 @@ export const actions = {
   // Logs out the current user.
   logOut({ commit }) {
     commit('SET_CURRENT_USER', null)
+    commit('users/CACHE_MY_USER', null, { root: true })
   },
 
   // Validates the current user's token and refreshes it
@@ -66,6 +69,7 @@ export const actions = {
       })
       .catch((ex) => {
         commit('SET_CURRENT_USER', null)
+        commit('users/CACHE_MY_USER', null, { root: true })
       })
   },
 

@@ -23,21 +23,8 @@ export const actions = {
       dispatch('me')
     }
   },
-  forceMe({ commit, state }) {
-    return axios
-      .get('/api/me')
-      .then((response) => {
-        commit('CACHE_MY_USER', response.data)
-        return response.data
-      })
-      .catch((error) => {
-        if (error.response && error.response.status === 401) {
-          commit('CACHE_MY_USER', null)
-        } else {
-          console.warn(error)
-        }
-        return null
-      })
+  forceMe(context) {
+    return loadMyAccount(context)
   },
   users() {
     return axios
@@ -53,24 +40,13 @@ export const actions = {
         return null
       })
   },
-  me({ commit, state }) {
-    if (state.me) {
+  me(context) {
+    const { state, rootState } = context
+    const email = rootState?.auth?.currentUser?.email
+    if (state.me && (!rootState || state.me.email === email)) {
       return Promise.resolve(state.me)
     }
-    return axios
-      .get('/api/me')
-      .then((response) => {
-        commit('CACHE_MY_USER', response.data)
-        return response.data
-      })
-      .catch((error) => {
-        if (error.response && error.response.status === 401) {
-          commit('CACHE_MY_USER', null)
-        } else {
-          console.warn(error)
-        }
-        return null
-      })
+    return loadMyAccount(context)
   },
   fetchUser({ commit, state, rootState }, { username }) {
     // 1. Check if we already have the user as a current user.
@@ -85,4 +61,26 @@ export const actions = {
       return Promise.resolve(matchedUser)
     }
   },
+}
+
+
+// Ignore a response belonging to an account that has since signed out or
+// switched. The email is stable across token refreshes.
+function loadMyAccount({ commit, rootState }) {
+  const email = rootState?.auth?.currentUser?.email
+  const sameAccount = () => !rootState || rootState.auth?.currentUser?.email === email
+  if (rootState && !email) return Promise.resolve(null)
+  return axios.get('/api/me').then(response => {
+    if (!sameAccount()) return null
+    commit('CACHE_MY_USER', response.data)
+    return response.data
+  }).catch(error => {
+    if (!sameAccount()) return null
+    if (error.response && error.response.status === 401) {
+      commit('CACHE_MY_USER', null)
+    } else {
+      console.warn(error)
+    }
+    return null
+  })
 }

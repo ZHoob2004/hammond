@@ -28,6 +28,7 @@ describe('current authentication API contract', () => {
       { username: user.email, password: 'test-password' }
     )
     expect(axios.post).toHaveBeenCalledWith('/api/login', { email: user.email, password: 'test-password' })
+    expect(commit).toHaveBeenCalledWith('users/CACHE_MY_USER', null, { root: true })
     expect(commit).toHaveBeenCalledWith('SET_CURRENT_USER', user)
     expect(dispatch).toHaveBeenCalledWith('vehicles/fetchMasters', null, { root: true })
     expect(result).toEqual(user)
@@ -58,6 +59,7 @@ describe('current authentication API contract', () => {
     axios.post.mockRejectedValue(new Error('Unauthorized'))
     await actions.validate({ state: { currentUser: user }, commit })
     expect(commit).toHaveBeenCalledWith('SET_CURRENT_USER', null)
+    expect(commit).toHaveBeenCalledWith('users/CACHE_MY_USER', null, { root: true })
   })
 
   it('persists and removes user state and the authorization header', () => {

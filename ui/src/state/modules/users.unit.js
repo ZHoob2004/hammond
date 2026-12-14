@@ -40,3 +40,23 @@ it('only fetches current account at initialization when signed in', () => {
   actions.init({ dispatch, rootState: { auth: { currentUser: user } } })
   expect(dispatch).toHaveBeenCalledWith('me')
 })
+
+
+it('does not reuse another account or accept a response after account switching', async () => {
+  const rootState = {auth:{currentUser:{email:'second@example.test'}}}
+  const state = {me:user}
+  const second = {email:'second@example.test',fuelEconomyFormat:'mpg'}
+  const commit = jest.fn((name,value) => mutations[name](state,value))
+  axios.get.mockResolvedValueOnce({data:second})
+  expect(await actions.me({state,rootState,commit})).toEqual(second)
+  let finish
+  axios.get.mockReturnValueOnce(new Promise(resolve => { finish=resolve }))
+  const pending=actions.forceMe({state,rootState,commit})
+  rootState.auth.currentUser={email:'third@example.test'}
+  finish({data:second})
+  expect(await pending).toBeNull()
+  expect(commit).toHaveBeenCalledTimes(1)
+  rootState.auth.currentUser=null
+  expect(await actions.me({state,rootState,commit})).toBeNull()
+  expect(axios.get).toHaveBeenCalledTimes(2)
+})

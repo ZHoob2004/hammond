@@ -278,6 +278,22 @@ class BrowserRegression(unittest.TestCase):
         self.page.goto(f"/vehicles/{second['id']}")
         expect(selector).to_have_value("mpg")
 
+        # A different account in the same browser must not inherit the
+        # previous account's cached preference.
+        response = self.page.request.post("/api/register", headers=headers, data={
+            "email": "preference-driver@example.test", "name": "Preference driver",
+            "password": "preference-test-password", "role": 1,
+        })
+        self.assertEqual(response.status, 201, response.text())
+        self.page.get_by_text("Log out", exact=True).click()
+        expect(self.page.locator('input[name="username"]')).to_be_visible()
+        self.page.locator('input[name="username"]').fill("preference-driver@example.test")
+        self.page.locator('input[name="password"]').fill("preference-test-password")
+        self.page.locator('button[type="submit"]').click()
+        expect(self.page).to_have_url(BASE + "/")
+        self.page.goto("/settings")
+        expect(selector).to_have_value("litre_100km")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

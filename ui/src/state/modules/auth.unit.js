@@ -33,7 +33,9 @@ it('initializes auth headers and checks setup and session state', () => {
 
 it('logs out by clearing the current session', () => {
   const state = { currentUser: { token: 'example' } }
-  actions.logOut({ commit: (name, value) => mutations[name](state, value) })
+  const commit = jest.fn((name, value) => { if (mutations[name]) mutations[name](state, value) })
+  actions.logOut({ commit })
+  expect(commit).toHaveBeenCalledWith('users/CACHE_MY_USER', null, { root: true })
   expect(getters.loggedIn(state)).toBe(false)
   expect(axios.defaults.headers.common.Authorization).toBe('')
   expect(JSON.parse(localStorage.getItem('auth.currentUser'))).toBeNull()
