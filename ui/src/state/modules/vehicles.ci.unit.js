@@ -13,10 +13,11 @@ describe('current vehicle API contract', () => {
     expect(axios.get).toHaveBeenCalledWith('/api/me/vehicles')
     expect(commit).toHaveBeenCalledWith('CACHE_VEHICLE', vehicles)
   })
-  it('reuses cached vehicles', async () => {
-    const vehicle = { id: 'example' }
-    expect(await actions.fetchVehicleById({ state: { vehicles: [vehicle] } }, { vehicleId: 'example' })).toEqual(vehicle)
-    expect(axios.get).not.toHaveBeenCalled()
+  it('refreshes a vehicle history rather than returning a stale list entry', async () => {
+    const vehicle = { id: 'example', fillups: [{ id: 'new-fillup' }] }
+    axios.get.mockResolvedValue({ data: vehicle })
+    expect(await actions.fetchVehicleById({ state: { vehicles: [{ id: 'example', fillups: [] }] } }, { vehicleId: 'example' })).toEqual(vehicle)
+    expect(axios.get).toHaveBeenCalledWith('/api/vehicles/example')
   })
   it('retains the time component when loading a fillup for editing', async () => {
     axios.get.mockResolvedValue({ data: { id: 'entry', date: '2024-01-15T17:30:00Z' } })
