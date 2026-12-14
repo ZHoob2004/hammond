@@ -230,12 +230,12 @@ class BrowserRegression(unittest.TestCase):
                 (count === null || chart.data.datasets[0].data.length === count);
             }""", arg={"start": start, "count": count})
 
-        assert_bounds("2026-11-14T00:00:00Z", 2)
+        assert_bounds("2026-11-14T00:00:00Z", 3)
         for option, start, count in [
             ("this_week", "2026-12-14T00:00:00Z", 0),
-            ("this_month", "2026-12-01T00:00:00Z", 2),
-            ("past_3_months", "2026-09-14T00:00:00Z", 2),
-            ("this_year", "2026-01-01T00:00:00Z", 2),
+            ("this_month", "2026-12-01T00:00:00Z", 3),
+            ("past_3_months", "2026-09-14T00:00:00Z", 3),
+            ("this_year", "2026-01-01T00:00:00Z", 3),
             ("all_time", "2024-06-01T00:00:00Z", 3),
         ]:
             with self.page.expect_response(lambda response: "/mileage?" in response.url and response.ok):
@@ -249,7 +249,43 @@ class BrowserRegression(unittest.TestCase):
         }""")
 
 
-    def test_07_saved_fuel_economy_preference(self):
+    def test_07_vehicle_and_entry_distance_units(self):
+        self.login()
+        token = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")
+        headers = {"Authorization": token}
+        me = self.page.request.get("/api/me", headers=headers).json()
+        created = self.page.request.post("/api/vehicles", headers=headers, data={
+            "nickname": "Kilometre test", "registration": "DIST-001",
+            "make": "Example", "model": "Sedan", "fuelUnit": 2, "fuelType": 0, "distanceUnit": 1,
+        })
+        self.assertEqual(created.status, 201, created.text())
+        vehicle = created.json()
+        response = self.page.request.post(f"/api/vehicles/{vehicle['id']}/fillups", headers=headers, data={
+            "vehicleId": vehicle["id"], "userId": me["id"], "date": "2024-03-01T12:00:00Z",
+            "odoReading": 1000, "fuelUnit": 2, "fuelQuantity": 10,
+            "perUnitPrice": 3.5, "totalAmount": 35, "isTankFull": True, "distanceUnit": 0,
+        })
+        self.assertEqual(response.status, 201, response.text())
+        self.page.goto(f"/vehicles/{vehicle['id']}")
+        expect(self.page.get_by_text("1000 Mi", exact=True)).to_be_visible()
+        self.page.wait_for_function("""() => {
+          const vm = document.querySelector('.mileage-chart-frame')?.__vue__;
+          return vm && vm.$data._chart && vm.$data._chart.scales['x-axis-0'].options.scaleLabel.labelString === 'Odometer (km)';
+        }""")
+        self.page.goto("/")
+        card = self.page.locator(".card").filter(has_text="Kilometre test")
+        expect(card.get_by_text("Kilometre test - DIST-001", exact=True)).to_be_visible()
+        card.get_by_role("link", name="Add Fillup", exact=True).click()
+        unit = self.page.locator('select:has(option:text-is("Mi"))')
+        expect(unit).to_have_value("1")
+        expect(self.page.locator('input[type="number"]').last).to_have_value("1609")
+        unit.select_option("0")
+        expect(self.page.locator('input[type="number"]').last).to_have_value("1000")
+        self.page.goto(f"/vehicles/{vehicle['id']}")
+        expect(self.page.get_by_text("1000 Mi", exact=True)).to_be_visible()
+
+
+    def test_08_saved_fuel_economy_preference(self):
         self.login()
         self.page.goto("/settings")
         selector = self.page.locator('select:has(option[value="mpg"])')

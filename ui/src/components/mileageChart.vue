@@ -2,6 +2,7 @@
 import { Line } from 'vue-chartjs'
 import axios from 'axios'
 import { buildMileageChart } from '@utils/mileage-chart'
+import { vehicleDistanceUnit } from '@utils/distance-unit'
 import { fuelEconomyFormat } from '@utils/fuel-economy'
 
 export default {
@@ -25,7 +26,7 @@ export default {
       return [this.vehicle.id, this.since.getTime(), this.effectiveMileageOption].join('|')
     },
     distanceUnit() {
-      return this.user.distanceUnit === 1 ? 1 : 0
+      return vehicleDistanceUnit(this.vehicle, this.user)
     },
   },
   watch: {

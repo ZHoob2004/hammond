@@ -16,6 +16,7 @@ type SubItemQuery struct {
 	SubId string `binding:"required" uri:"subId" json:"subId" form:"subId"`
 }
 type CreateVehicleRequest struct {
+	DistanceUnit OptionalDistanceUnit `json:"distanceUnit" form:"distanceUnit"`
 	Nickname          string       `form:"nickname" json:"nickname" binding:"required"`
 	Registration      string       `form:"registration" json:"registration" binding:"required"`
 	VIN               string       `form:"vin" json:"vin"`
@@ -40,6 +41,7 @@ type UserVehicleSimpleModel struct {
 }
 
 type CreateFillupRequest struct {
+	DistanceUnit *db.DistanceUnit `json:"distanceUnit" form:"distanceUnit"`
 	VehicleID       string       `form:"vehicleId" json:"vehicleId" binding:"required"`
 	FuelUnit        *db.FuelUnit `form:"fuelUnit" json:"fuelUnit" binding:"required"`
 	FuelQuantity    float32      `form:"fuelQuantity" json:"fuelQuantity" binding:"required"`
@@ -64,6 +66,7 @@ type UpdateExpenseRequest struct {
 }
 
 type CreateExpenseRequest struct {
+	DistanceUnit *db.DistanceUnit `json:"distanceUnit" form:"distanceUnit"`
 	VehicleID string `form:"vehicleId" json:"vehicleId" binding:"required"`
 
 	Amount     float32 `form:"amount" json:"amount"`

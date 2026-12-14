@@ -1,4 +1,4 @@
-import { latestOdometer, refreshLatestOdometer } from './latest-odometer'
+import { latestOdometer, refreshLatestOdometer, changeEntryDistanceUnit } from './latest-odometer'
 
 const row = (date, odoReading, distanceUnit = 0, extra = {}) => ({ date, odoReading, distanceUnit, ...extra })
 const older = '2024-01-15T08:00:00Z'
@@ -53,4 +53,22 @@ it('refreshes a stale history but never overwrites input or a different vehicle'
   await refreshLatestOdometer(vm,'model',() => Promise.reject(new Error('offline')))
   expect(vm.model.odoReading).toBe(140)
   log.mockRestore()
+})
+
+it('changes automatic suggestions but does not rewrite manual or edited readings', async () => {
+  const vm = { selectedVehicle:{id:'v',fillups:[row(newer,1000)]}, me:{distanceUnit:0},
+    model:{odoReading:1000,distanceUnit:0}, odometerSuggestion:1000, refreshOdometerDefault:jest.fn() }
+  changeEntryDistanceUnit(vm,'model',1,false)
+  expect(vm.model).toEqual({odoReading:1609,distanceUnit:1})
+  expect(vm.refreshOdometerDefault).toHaveBeenCalledTimes(1)
+  vm.model.odoReading=1700
+  changeEntryDistanceUnit(vm,'model',0,false)
+  expect(vm.model).toEqual({odoReading:1700,distanceUnit:0})
+  changeEntryDistanceUnit(vm,'model',1,true)
+  expect(vm.model).toEqual({odoReading:1700,distanceUnit:1})
+  changeEntryDistanceUnit(vm,'model',9,false)
+  expect(vm.model.distanceUnit).toBe(1)
+  const fetch = jest.fn().mockResolvedValue({fillups:[row(newer,1200)]})
+  await refreshLatestOdometer(vm,'model',fetch)
+  expect(vm.model.odoReading).toBe(1931)
 })

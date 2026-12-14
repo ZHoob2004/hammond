@@ -1,5 +1,6 @@
 <script>
-import { latestOdometer, refreshLatestOdometer } from '@utils/latest-odometer'
+import { latestOdometer, refreshLatestOdometer, changeEntryDistanceUnit } from '@utils/latest-odometer'
+import { vehicleDistanceUnit } from '@utils/distance-unit'
 import Layout from '@layouts/main.vue'
 import QuickEntryDisplay from '@components/quickEntryDisplay.vue'
 import { mapState } from 'vuex'
@@ -36,6 +37,7 @@ export default {
       selectedVehicle: this.vehicle,
       expenseModel: { ...this.expense },
       processQuickEntry: false,
+      odometerSuggestion: null,
     }
   },
 
@@ -67,7 +69,9 @@ export default {
   watch: {
     selectedVehicle(vehicle, previous) {
       if (!vehicle || (previous && previous.id === vehicle.id) || this.expense.id) return
-      this.expenseModel.odoReading = latestOdometer(vehicle, this.me.distanceUnit)
+      this.expenseModel.distanceUnit = vehicleDistanceUnit(vehicle, this.me)
+      this.expenseModel.odoReading = latestOdometer(vehicle, this.expenseModel.distanceUnit)
+      this.odometerSuggestion = this.expenseModel.odoReading
       this.fetchVehicleUsers()
       this.refreshOdometerDefault()
     },
@@ -84,10 +88,14 @@ export default {
     if (!this.expense.id) {
       this.expenseModel = this.getEmptyExpense()
       this.expenseModel.userId = this.me.id
+      this.odometerSuggestion = this.expenseModel.odoReading
       this.refreshOdometerDefault()
     }
   },
   methods: {
+    changeDistanceUnit(unit) {
+      return changeEntryDistanceUnit(this, 'expenseModel', unit, !!this.expense.id)
+    },
     refreshOdometerDefault() {
       return refreshLatestOdometer(this, 'expenseModel', id => axios.get('/api/vehicles/' + id).then(response => response.data))
     },
@@ -100,7 +108,8 @@ export default {
         vehicleId: this.selectedVehicle.id,
         amount: null,
         expenseType: '',
-        odoReading: latestOdometer(this.selectedVehicle, this.me.distanceUnit),
+        distanceUnit: vehicleDistanceUnit(this.selectedVehicle, this.me),
+        odoReading: latestOdometer(this.selectedVehicle, vehicleDistanceUnit(this.selectedVehicle, this.me)),
         date: new Date(),
         comments: '',
         userId: '',
@@ -128,7 +137,6 @@ export default {
               type: 'is-success',
               duration: 3000,
             })
-            this.expenseModel = this.getEmptyExpense()
             if (this.processQuickEntry) {
               store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {})
             }
@@ -154,6 +162,8 @@ export default {
               duration: 3000,
             })
             this.expenseModel = this.getEmptyExpense()
+            this.expenseModel.userId = this.me.id
+            this.odometerSuggestion = this.expenseModel.odoReading
             this.refreshOdometerDefault()
             if (this.processQuickEntry) {
               store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {
@@ -231,7 +241,10 @@ export default {
       </b-field>
       <b-field :label="$t('odometer')">
         <p class="control">
-          <span class="button is-static">{{ $t('unit.short.' + me.distanceUnitDetail.key) }}</span>
+          <b-select :value="expenseModel.distanceUnit" @input="changeDistanceUnit" required>
+            <option :value="0">{{ $t('unit.short.miles') }}</option>
+            <option :value="1">{{ $t('unit.short.kilometers') }}</option>
+          </b-select>
         </p>
         <b-input v-model.number="expenseModel.odoReading" type="number" min="0" expanded required></b-input>
       </b-field>

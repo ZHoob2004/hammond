@@ -3,6 +3,7 @@ import Layout from '@layouts/main.vue'
 import { parseAndFormatDateTime } from '@utils/format-date'
 import { mapState } from 'vuex'
 import { mileageStartDate } from '@utils/mileage-range'
+import { distanceUnitKey } from '@utils/distance-unit'
 import { FUEL_ECONOMY_OPTIONS, fuelEconomyFormat } from '@utils/fuel-economy'
 import axios from 'axios'
 import currencyFormatter from 'currency-formatter'
@@ -123,6 +124,7 @@ export default {
     this.fetchVehicleUsers()
   },
   methods: {
+    distanceUnitKey,
     fetchAttachments() {
       store
         .dispatch('vehicles/fetchAttachmentsByVehicleId', { vehicleId: this.vehicle.id })
@@ -382,7 +384,7 @@ export default {
           <b-icon pack="fas" :icon="props.row.isTankFull ? 'check' : 'times'" type="is-info"> </b-icon>
         </b-table-column>
         <b-table-column v-slot="props" field="odoReading" :label="$t('odometer')" :td-attrs="hiddenMobile" numeric>
-          {{ `${props.row.odoReading} ${$t('unit.short.' + me.distanceUnitDetail.key)}` }}
+          {{ `${props.row.odoReading} ${$t('unit.short.' + distanceUnitKey(props.row.distanceUnit))}` }}
         </b-table-column>
         <b-table-column v-slot="props" field="fillingStation" :label="$t('gasstation')" :td-attrs="hiddenMobile">
           {{ `${props.row.fillingStation}` }}
@@ -432,7 +434,7 @@ export default {
         </b-table-column>
 
         <b-table-column v-slot="props" field="odoReading" :label="$t('odometer')" :td-attrs="columnTdAttrs" numeric>
-          {{ `${props.row.odoReading} ${$t('unit.short.' + me.distanceUnitDetail.key)}` }}
+          {{ `${props.row.odoReading} ${$t('unit.short.' + distanceUnitKey(props.row.distanceUnit))}` }}
         </b-table-column>
 
         <b-table-column v-slot="props" field="userId" :label="$t('by')" :td-attrs="columnTdAttrs">
