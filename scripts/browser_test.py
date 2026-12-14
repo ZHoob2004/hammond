@@ -124,6 +124,20 @@ class BrowserRegression(unittest.TestCase):
 
     def test_05_mileage_chart_resize_and_filters(self):
         self.login()
+        # The original smoke fixture contains only one economy observation.
+        # Add a third fillup so this test can detect reversed rendered axes.
+        token = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")
+        headers = {"Authorization": token}
+        me = self.page.request.get("/api/me", headers=headers).json()
+        vehicles = self.page.request.get("/api/me/vehicles", headers=headers).json()
+        vehicle = next(v for v in vehicles if v["registration"] == "CI-001")
+        entry = self.page.request.post(f"/api/vehicles/{vehicle['id']}/fillups", headers=headers, data={
+            "vehicleId": vehicle["id"], "userId": me["id"],
+            "date": "2024-01-18T12:00:00Z", "odoReading": 10700,
+            "fuelUnit": 2, "fuelQuantity": 10, "perUnitPrice": 3.5,
+            "totalAmount": 35, "isTankFull": True, "hasMissedFillup": False,
+        })
+        self.assertEqual(entry.status, 201, entry.text())
         self.page.get_by_role("link", name="Details", exact=True).click()
         frame = self.page.locator(".mileage-chart-frame")
         canvas = frame.locator("canvas")
@@ -136,6 +150,18 @@ class BrowserRegression(unittest.TestCase):
         expect(axis).to_have_value("distance")
         axis.select_option("time")
         expect(axis).to_have_value("time")
+        # Check actual Chart.js point positions, not just the input data.
+        # Vue-chartjs stores its chart on the chart component instance.
+        self.page.wait_for_function("""() => {
+          const vm = document.querySelector('.mileage-chart-frame').__vue__;
+          const chart = vm && vm.$data._chart;
+          if (!chart || chart.data.datasets[0].data.length !== 2) return false;
+          const points = chart.data.datasets[0].data;
+          const rendered = chart.getDatasetMeta(0).data;
+          return points[0].x === Date.parse('2024-01-15T17:00:00Z') &&
+            points[1].x === Date.parse('2024-01-18T12:00:00Z') &&
+            rendered[0]._model.x < rendered[1]._model.x;
+        }""")
         for width in (1440, 390, 320, 1440):
             self.page.set_viewport_size({"width": width, "height": 844})
             self.page.wait_for_function("""() => {

@@ -60,6 +60,7 @@ export function buildMileageChart(rows, mileageOption, axis, distanceUnit) {
           type: 'linear',
           scaleLabel: { display: true, labelString: byTime ? 'Date' : 'Odometer (' + distanceLabel + ')' },
           ticks: {
+            reverse: false,
             maxTicksLimit: 5,
             callback: value => byTime ? format(new Date(value), 'MMM d, yy') : Number(value).toLocaleString(),
           },

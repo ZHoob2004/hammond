@@ -29,6 +29,7 @@ it('normalizes to kilometres and supports true time spacing', () => {
   const time = buildMileageChart(rows, 'mpg', 'time', 0)
   const points = time.data.datasets[0].data
   expect(points.map(p => p.x)).toEqual([Date.parse(rows[1].date), Date.parse(rows[2].date), Date.parse(rows[0].date)])
+  expect(time.options.scales.xAxes[0].ticks.reverse).toBe(false)
   expect(time.options.scales.xAxes[0].ticks.callback(points[0].x)).toMatch(/Jan/)
   expect(time.options.tooltips.callbacks.title([{ datasetIndex: 0, index: 0 }], time.data)).toMatch(/2024/)
   expect(time.options.tooltips.callbacks.title([], time.data)).toBe('')
