@@ -249,5 +249,41 @@ class BrowserRegression(unittest.TestCase):
         }""")
 
 
+    def test_07_vehicle_and_entry_distance_units(self):
+        self.login()
+        token = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")
+        headers = {"Authorization": token}
+        me = self.page.request.get("/api/me", headers=headers).json()
+        created = self.page.request.post("/api/vehicles", headers=headers, data={
+            "nickname": "Kilometre test", "registration": "DIST-001",
+            "make": "Example", "model": "Sedan", "fuelUnit": 2, "fuelType": 0, "distanceUnit": 1,
+        })
+        self.assertEqual(created.status, 201, created.text())
+        vehicle = created.json()
+        response = self.page.request.post(f"/api/vehicles/{vehicle['id']}/fillups", headers=headers, data={
+            "vehicleId": vehicle["id"], "userId": me["id"], "date": "2024-03-01T12:00:00Z",
+            "odoReading": 1000, "fuelUnit": 2, "fuelQuantity": 10,
+            "perUnitPrice": 3.5, "totalAmount": 35, "isTankFull": True, "distanceUnit": 0,
+        })
+        self.assertEqual(response.status, 201, response.text())
+        self.page.goto(f"/vehicles/{vehicle['id']}")
+        expect(self.page.get_by_text("1000 Mi", exact=True)).to_be_visible()
+        self.page.wait_for_function("""() => {
+          const vm = document.querySelector('.mileage-chart-frame')?.__vue__;
+          return vm && vm.$data._chart && vm.$data._chart.scales['x-axis-0'].options.scaleLabel.labelString === 'Odometer (km)';
+        }""")
+        self.page.goto("/")
+        card = self.page.locator(".card").filter(has_text="Kilometre test")
+        expect(card.get_by_text("Kilometre test - DIST-001", exact=True)).to_be_visible()
+        card.get_by_role("link", name="Add Fillup", exact=True).click()
+        unit = self.page.locator('select:has(option:text-is("Mi"))')
+        expect(unit).to_have_value("1")
+        expect(self.page.locator('input[type="number"]').last).to_have_value("1609")
+        unit.select_option("0")
+        expect(self.page.locator('input[type="number"]').last).to_have_value("1000")
+        self.page.goto(f"/vehicles/{vehicle['id']}")
+        expect(self.page.get_by_text("1000 Mi", exact=True)).to_be_visible()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

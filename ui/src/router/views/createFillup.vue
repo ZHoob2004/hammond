@@ -1,5 +1,6 @@
 <script>
-import { latestOdometer, refreshLatestOdometer } from '@utils/latest-odometer'
+import { latestOdometer, refreshLatestOdometer, changeEntryDistanceUnit } from '@utils/latest-odometer'
+import { vehicleDistanceUnit } from '@utils/distance-unit'
 import Layout from '@layouts/main.vue'
 import QuickEntryDisplay from '@components/quickEntryDisplay.vue'
 import store from '@state/store'
@@ -40,6 +41,7 @@ export default {
       selectedVehicle: this.vehicle,
       fillupModel: { ...this.fillup },
       processQuickEntry: false,
+      odometerSuggestion: null,
     }
   },
 
@@ -78,7 +80,9 @@ export default {
   watch: {
     selectedVehicle(vehicle, previous) {
       if (!vehicle || (previous && previous.id === vehicle.id) || this.fillup.id) return
-      this.fillupModel.odoReading = latestOdometer(vehicle, this.me.distanceUnit)
+      this.fillupModel.distanceUnit = vehicleDistanceUnit(vehicle, this.me)
+      this.fillupModel.odoReading = latestOdometer(vehicle, this.fillupModel.distanceUnit)
+      this.odometerSuggestion = this.fillupModel.odoReading
       this.fetchVehicleUsers()
       this.fetchVehicleFuelSubTypes()
       this.refreshOdometerDefault()
@@ -103,10 +107,14 @@ export default {
     if (!this.fillup.id) {
       this.fillupModel = this.getEmptyFillup()
       this.fillupModel.userId = this.me.id
+      this.odometerSuggestion = this.fillupModel.odoReading
       this.refreshOdometerDefault()
     }
   },
   methods: {
+    changeDistanceUnit(unit) {
+      return changeEntryDistanceUnit(this, 'fillupModel', unit, !!this.fillup.id)
+    },
     refreshOdometerDefault() {
       return refreshLatestOdometer(this, 'fillupModel', id => axios.get('/api/vehicles/' + id).then(response => response.data))
     },
@@ -137,7 +145,8 @@ export default {
         perUnitPrice: null,
         fuelQuantity: null,
         totalAmount: null,
-        odoReading: latestOdometer(this.selectedVehicle, this.me.distanceUnit),
+        distanceUnit: vehicleDistanceUnit(this.selectedVehicle, this.me),
+        odoReading: latestOdometer(this.selectedVehicle, vehicleDistanceUnit(this.selectedVehicle, this.me)),
         isTankFull: true,
         hasMissedFillup: false,
         date: new Date(),
@@ -160,7 +169,6 @@ export default {
               type: 'is-success',
               duration: 3000,
             })
-            this.fillupModel = this.getEmptyFillup()
             if (this.processQuickEntry) {
               store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {
                 this.quickEntry = null
@@ -188,6 +196,8 @@ export default {
               duration: 3000,
             })
             this.fillupModel = this.getEmptyFillup()
+            this.fillupModel.userId = this.me.id
+            this.odometerSuggestion = this.fillupModel.odoReading
             this.refreshOdometerDefault()
             if (this.processQuickEntry) {
               store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {})
@@ -285,7 +295,10 @@ export default {
       </b-field>
       <b-field :label="$t('odometer')">
         <p class="control">
-          <span class="button is-static">{{ $t('unit.short.' + me.distanceUnitDetail.key) }}</span>
+          <b-select :value="fillupModel.distanceUnit" @input="changeDistanceUnit" required>
+            <option :value="0">{{ $t('unit.short.miles') }}</option>
+            <option :value="1">{{ $t('unit.short.kilometers') }}</option>
+          </b-select>
         </p>
         <b-input v-model.number="fillupModel.odoReading" type="number" min="0" expanded required></b-input>
       </b-field>
