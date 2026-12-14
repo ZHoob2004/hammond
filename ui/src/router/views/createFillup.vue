@@ -8,6 +8,7 @@ import { mapState } from 'vuex'
 import axios from 'axios'
 import { round } from 'lodash'
 import { format } from 'date-fns'
+import { replaceTransactionDay, replaceTransactionTime, transactionTime } from '@utils/transaction-date'
 
 export default {
   page: {
@@ -37,12 +38,29 @@ export default {
       users: [],
       fuelSubTypes: [],
       selectedVehicle: this.vehicle,
-      fillupModel: this.fillup,
+      fillupModel: { ...this.fillup },
       processQuickEntry: false,
     }
   },
 
   computed: {
+    entryDate: {
+      get() {
+        const date = this.fillupModel.date
+        return date instanceof Date ? new Date(date) : null
+      },
+      set(day) {
+        this.fillupModel.date = replaceTransactionDay(this.fillupModel.date, day)
+      },
+    },
+    entryTime: {
+      get() {
+        return transactionTime(this.fillupModel.date)
+      },
+      set(time) {
+        this.fillupModel.date = replaceTransactionTime(this.fillupModel.date, time)
+      },
+    },
     user() {
       return store.state.auth.currentUser
     },
@@ -222,7 +240,7 @@ export default {
       </b-field>
       <b-field :label="$t('fillupdate')">
         <b-datepicker
-          v-model="fillupModel.date"
+          v-model="entryDate"
           :date-formatter="formatDate"
           placeholder="this.$t('clicktoselect')"
           icon="calendar"
@@ -230,6 +248,9 @@ export default {
           :max-date="new Date()"
         >
         </b-datepicker>
+      </b-field>
+      <b-field :label="$t('time')">
+        <input v-model="entryTime" class="input" type="time" step="1" required />
       </b-field>
       <b-field :label="$t('fuelsubtype')">
         <b-autocomplete

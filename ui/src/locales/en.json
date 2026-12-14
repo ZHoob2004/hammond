@@ -75,6 +75,7 @@
     "odometer": "Odometer",
     "language": "Language",
     "date": "Date",
+  "time": "Time",
     "pastfillups": "Past Fillups",
     "fuelsubtype": "Fuel Subtype",
     "fueltype": "Fuel Type",

@@ -88,10 +88,7 @@ export const actions = {
     })
   },
   fetchVehicleById({ commit, state, rootState }, { vehicleId }) {
-    const matchedVehicle = state.vehicles.find((vehicle) => vehicle.id === vehicleId)
-    if (matchedVehicle) {
-      return Promise.resolve(matchedVehicle)
-    }
+    // The history may have changed since the vehicle list was loaded.
     return axios.get('/api/vehicles/' + vehicleId).then((response) => {
       const data = response.data
       // commit('CACHE_VEHICLE', data)
