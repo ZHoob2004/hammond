@@ -38,119 +38,7 @@ jobs:
       - run: go vet -mod=readonly ./...
       - name: Test with production-package coverage
         run: |
-          packages=$(go list -mod=readonly ./... | grep -vE '/(cmd/fixture|internal/testfixture)
-      - name: Validate standalone synthetic fixture generator
-        run: go run -mod=readonly ./cmd/fixture -config "$RUNNER_TEMP/hammond-example"
-      - name: Coverage summary
-        run: |
-          go tool cover -func=coverage.out | tee coverage.txt
-          go tool cover -html=coverage.out -o coverage.html
-          { echo '### Go coverage'; echo '~~~'; tail -1 coverage.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: go-coverage
-          path: |
-            server/coverage.out
-            server/coverage.txt
-            server/coverage.html
-          retention-days: 14
-
-  frontend:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: ui
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: ui/.nvmrc
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: npm run test:ci
-      - name: Frontend coverage summary
-        run: node -e 'const {total}=require("./tests/unit/coverage/coverage-summary.json"); console.log("### Frontend statement coverage: " + total.statements.pct + "%")' >> "$GITHUB_STEP_SUMMARY"
-      - run: npm run build
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: frontend-coverage
-          path: ui/tests/unit/coverage
-          retention-days: 14
-
-  container:
-    needs: [backend, frontend]
-    if: "!cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success'"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: hammond:ci
-          cache-from: type=gha,scope=hammond-ci
-          cache-to: type=gha,mode=max,scope=hammond-ci
-      - name: Exercise the built container using synthetic records
-        run: |
-          docker run -d --name hammond-ci -p 127.0.0.1:3000:3000 -e JWT_SECRET=ci-only-not-a-production-secret hammond:ci
-          python3 scripts/smoke.py http://127.0.0.1:3000
-      - name: Container diagnostics
-        if: failure()
-        run: docker logs hammond-ci || true
-      - name: Clean up
-        if: always()
-        run: docker rm -fv hammond-ci || true
-
-  publish:
-    needs: [backend, frontend, container]
-    if: "!cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success' && needs.container.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'release')"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/metadata-action@v6
-        id: meta
-        with:
-          images: ghcr.io/${{ github.repository }}
-          flavor: latest=false
-          tags: |
-            type=sha,format=long
-            type=raw,value=edge,enable=${{ github.event_name == 'push' }}
-            type=ref,event=tag
-            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=hammond-ci
-          cache-to: type=gha,mode=max,scope=hammond-release
- | paste -sd, -)
+          packages=$(go list -mod=readonly ./... | grep -vE '/(cmd/fixture|internal/testfixture)$' | paste -sd, -)
           go test -mod=readonly -covermode=atomic -coverpkg="$packages" -coverprofile=coverage.out ./...
       - name: Validate standalone synthetic fixture generator
         run: go run -mod=readonly ./cmd/fixture -config "$RUNNER_TEMP/hammond-example"
@@ -186,6 +74,9 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run test:ci
+      - name: Frontend coverage summary
+        run: |
+          node -e 'const {total}=require("./tests/unit/coverage/coverage-summary.json"); console.log("### Frontend statement coverage: " + total.statements.pct + "%")' >> "$GITHUB_STEP_SUMMARY"
       - run: npm run build
       - uses: actions/upload-artifact@v7
         if: always()
@@ -196,7 +87,6 @@ jobs:
 
   container:
     needs: [backend, frontend]
-    if: "!cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -225,7 +115,7 @@ jobs:
 
   publish:
     needs: [backend, frontend, container]
-    if: "!cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success' && needs.container.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'release')"
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || github.event_name == 'release'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
