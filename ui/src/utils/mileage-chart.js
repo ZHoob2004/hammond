@@ -1,4 +1,5 @@
 import { format } from 'date-fns'
+import { mileageTimeBounds } from './mileage-range'
 
 const KM_PER_MILE = 1.609344
 const labels = { mpg: 'MPG (US)', km_litre: 'km/L', litre_100km: 'L/100km' }
@@ -10,8 +11,9 @@ function normalizedOdometer(row, unit) {
   return unit === 1 ? row.odoReading * KM_PER_MILE : row.odoReading / KM_PER_MILE
 }
 
-export function buildMileageChart(rows, mileageOption, axis, distanceUnit) {
+export function buildMileageChart(rows, mileageOption, axis, distanceUnit, range = { since: new Date(), allTime: true }) {
   const byTime = axis === 'time'
+  const bounds = byTime ? mileageTimeBounds(rows, range) : null
   const distanceLabel = distanceUnit === 1 ? 'km' : 'mi'
   const points = rows
     .map(row => ({
@@ -21,7 +23,9 @@ export function buildMileageChart(rows, mileageOption, axis, distanceUnit) {
       // measured zero MPG or zero consumption.
       y: Number.isFinite(row.mileage) && row.mileage > 0 ? row.mileage : null,
     }))
-    .filter(point => Number.isFinite(point.timestamp) && (byTime || point.odometer !== null))
+    .filter(point => Number.isFinite(point.timestamp) && (byTime
+      ? point.timestamp >= bounds.min && point.timestamp <= bounds.max
+      : point.odometer !== null))
     .sort((a, b) => a.timestamp - b.timestamp || (a.odometer ?? 0) - (b.odometer ?? 0))
   const data = []
   let previous = null
@@ -61,7 +65,9 @@ export function buildMileageChart(rows, mileageOption, axis, distanceUnit) {
           scaleLabel: { display: true, labelString: byTime ? 'Date' : 'Odometer (' + distanceLabel + ')' },
           ticks: {
             reverse: false,
-            maxTicksLimit: 5,
+            maxTicksLimit: byTime ? 4 : 5,
+            // Keep both date endpoints visible, even when the dataset is empty.
+            ...(byTime ? { ...bounds, autoSkip: false } : {}),
             callback: value => byTime ? format(new Date(value), 'MMM d, yy') : Number(value).toLocaleString(),
           },
         }],

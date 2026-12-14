@@ -3,6 +3,7 @@
 Usage: python scripts/browser_test.py http://127.0.0.1:3000
 All accounts and records must come from the smoke test, never production.
 """
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -180,6 +181,72 @@ class BrowserRegression(unittest.TestCase):
             self.assertLessEqual(canvas.bounding_box()["height"], final["height"] + 2)
         axis.select_option("distance")
         expect(axis).to_have_value("distance")
+
+
+    def test_06_mileage_time_axis_date_bounds(self):
+        self.login()
+        # Fixed browser calendar avoids depending on the runner's current day.
+        self.page.clock.set_fixed_time(datetime(2026, 12, 14, 12, tzinfo=timezone.utc))
+        token = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")
+        headers = {"Authorization": token}
+        me = self.page.request.get("/api/me", headers=headers).json()
+        created = self.page.request.post("/api/vehicles", headers=headers, data={
+            "nickname": "Calendar test sedan", "registration": "CAL-001",
+            "make": "Example", "model": "Sedan", "fuelUnit": 2, "fuelType": 0,
+        })
+        self.assertEqual(created.status, 201, created.text())
+        vehicle = created.json()
+        for date, reading in [
+            ("2024-06-01T08:00:00Z", 10000),
+            ("2026-12-02T08:00:00Z", 10300),
+            ("2026-12-05T08:00:00Z", 10600),
+            ("2026-12-11T08:00:00Z", 10900),
+        ]:
+            response = self.page.request.post(f"/api/vehicles/{vehicle['id']}/fillups", headers=headers, data={
+                "vehicleId": vehicle["id"], "userId": me["id"], "date": date,
+                "odoReading": reading, "fuelUnit": 2, "fuelQuantity": 10,
+                "perUnitPrice": 3.5, "totalAmount": 35, "isTankFull": True,
+            })
+            self.assertEqual(response.status, 201, response.text())
+        self.page.goto(f"/vehicles/{vehicle['id']}")
+        axis = self.page.locator('select:has(option[value="distance"])')
+        expect(axis).to_be_visible()
+        axis.select_option("time")
+        select = self.page.locator('select:has(option[value="all_time"])')
+        expect(select).to_have_value("past_30_days")
+
+        # Inspect the rendered linear scale, not just its requested options.
+        def assert_bounds(start, count=None):
+            self.page.wait_for_function("""({start, count}) => {
+              const vm = document.querySelector('.mileage-chart-frame')?.__vue__;
+              const chart = vm && vm.$data._chart;
+              if (!chart) return false;
+              const scale = chart.scales['x-axis-0'];
+              const end = Date.parse('2026-12-14T23:59:59.999Z');
+              if (!scale || scale.min !== Date.parse(start) || scale.max !== end) return false;
+              const ticks = scale._ticksToDraw;
+              return ticks.length > 0 && ticks[ticks.length - 1].value === end &&
+                ticks[ticks.length - 1].label.includes('Dec 14') &&
+                (count === null || chart.data.datasets[0].data.length === count);
+            }""", arg={"start": start, "count": count})
+
+        assert_bounds("2026-11-14T00:00:00Z", 2)
+        for option, start, count in [
+            ("this_week", "2026-12-14T00:00:00Z", 0),
+            ("this_month", "2026-12-01T00:00:00Z", 2),
+            ("past_3_months", "2026-09-14T00:00:00Z", 2),
+            ("this_year", "2026-01-01T00:00:00Z", 2),
+            ("all_time", "2024-06-01T00:00:00Z", 3),
+        ]:
+            with self.page.expect_response(lambda response: "/mileage?" in response.url and response.ok):
+                select.select_option(option)
+            assert_bounds(start, count)
+        axis.select_option("distance")
+        self.page.wait_for_function("""() => {
+          const chart = document.querySelector('.mileage-chart-frame').__vue__.$data._chart;
+          const scale = chart.scales['x-axis-0'];
+          return scale.max < 100000 && scale.min > 0;
+        }""")
 
 
 if __name__ == "__main__":
