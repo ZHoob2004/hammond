@@ -48,6 +48,7 @@ func TestFullToFullIntervals(t *testing.T) {
 		{"odometer reset",[]entry{gallon(10000,10,&full,nil),gallon(100,10,&full,nil),gallon(400,10,&full,nil)},[]float64{0,30},[]float64{0,4.0/30}},
 		{"invalid partial volume",[]entry{gallon(10000,10,&full,nil),gallon(10150,0,&partial,nil),gallon(10300,10,&full,nil)},[]float64{0,0},[]float64{0,40.0/300}},
 		{"mixed units",[]entry{gallon(1000,10,&full,nil),{1700,db.KILOMETERS,10,db.LITRE,&partial,nil,12,"USD"},{1300,db.MILES,2,db.GALLON,&full,nil,10,"USD"}},[]float64{0,300/((10+2*common.LitresPerImperialGallon)/common.LitresPerUSGallon)},[]float64{0,22.0/300}},
+		{"unknown partial currency",[]entry{gallon(10000,10,&full,nil),{10150,db.MILES,5,db.US_GALLON,&partial,nil,20,""},gallon(10300,10,&full,nil)},[]float64{0,20},[]float64{0,0}},
 		{"mixed currency",[]entry{gallon(10000,10,&full,nil),{10150,db.MILES,5,db.US_GALLON,&partial,nil,20,"CAD"},gallon(10300,10,&full,nil)},[]float64{0,20},[]float64{0,0}},
 	}
 	for _, tc := range cases {

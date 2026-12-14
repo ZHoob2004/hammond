@@ -79,7 +79,7 @@ func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption stri
 
 	mileages := make([]models.MileageModel, 0)
 	var anchor, previous, litres, totalCost float64
-	var haveAnchor, fuelValid, costValid bool
+	var haveAnchor, fuelValid, costValid, currencySet bool
 	var currency string
 	for i, current := range fillups {
 		reading := odometerKM(current)
@@ -107,8 +107,8 @@ func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption stri
 			}
 			amount := float64(current.TotalAmount)
 			costValid = costValid && amount >= 0 && !math.IsNaN(amount) && !math.IsInf(amount, 0)
-			if currency == "" {
-				currency = current.Currency
+			if !currencySet {
+				currency, currencySet = current.Currency, true
 			}
 			if current.Currency != currency {
 				costValid = false
@@ -137,7 +137,7 @@ func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption stri
 			anchor, haveAnchor = reading, true
 			litres, totalCost = 0, 0
 			fuelValid, costValid = true, true
-			currency = ""
+			currency, currencySet = "", false
 		}
 		// Preserve the per-fillup response metadata and legacy zero sentinel
 		// for undefined economy (the chart displays it as a gap).
