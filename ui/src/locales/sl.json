@@ -91,7 +91,7 @@
   "unit": {
     "long": {
       "litre": "Liter",
-      "gallon": "Galon",
+      "gallon": "Imperialna galona",
       "kilowatthour": "Kilovatna ura",
       "kilogram": "Kilogram",
       "usgallon": "Ameriška galona",
@@ -101,7 +101,7 @@
     },
     "short": {
       "litre": "Lit",
-      "gallon": "Gal",
+      "gallon": "Imp gal",
       "kilowatthour": "KwH",
       "kilogram": "Kg",
       "usgallon": "US Gal",

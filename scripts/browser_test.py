@@ -398,6 +398,123 @@ class BrowserRegression(unittest.TestCase):
         expect(self.page.get_by_role("button", name="Share vehicle", exact=True)).to_have_count(0)
         expect(self.page.get_by_role("button", name="Delete Vehicle", exact=True)).to_have_count(0)
         expect(self.page.get_by_role("link", name="Add Fillup", exact=True)).to_be_visible()
+        expect(self.page.get_by_role("link", name="Bulk edit units", exact=True)).to_have_count(0)
+        self.page.goto(path + "/bulk-units")
+        expect(self.page).to_have_url(BASE + path)
+        expect(self.page.get_by_role("link", name="Bulk edit units", exact=True)).to_have_count(0)
+
+
+    def test_10_bulk_unit_editor(self):
+        self.login()
+        headers = {"Authorization": self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")}
+        me = self.page.request.get("/api/me", headers=headers).json()
+        response = self.page.request.post("/api/vehicles", headers=headers, data={
+            "nickname": "Bulk unit test", "registration": "BULK-001", "make": "Example",
+            "model": "Truck", "fuelUnit": 1, "fuelType": 0, "distanceUnit": 0,
+        })
+        self.assertEqual(response.status, 201, response.text())
+        vehicle = response.json()
+        path = f"/vehicles/{vehicle['id']}"
+        first, last = [], []
+        for index, reading in enumerate([1000, 1300]):
+            response = self.page.request.post("/api" + path + "/fillups", headers=headers, data={
+                "vehicleId": vehicle["id"], "userId": me["id"],
+                "date": f"2024-03-0{1 + index * 2}T12:00:00Z", "odoReading": reading,
+                "fuelUnit": 1, "fuelQuantity": 10, "perUnitPrice": 3.5,
+                "totalAmount": 35, "isTankFull": True, "distanceUnit": 0,
+            })
+            self.assertEqual(response.status, 201, response.text())
+            (first if index == 0 else last).append(response.json())
+        first, last = first[0], last[0]
+        response = self.page.request.post("/api" + path + "/expenses", headers=headers, data={
+            "vehicleId": vehicle["id"], "userId": me["id"], "date": "2024-03-02T12:00:00Z",
+            "odoReading": 1150, "amount": 25, "expenseType": "Maintenance", "distanceUnit": 0,
+        })
+        self.assertEqual(response.status, 201, response.text())
+        expense = response.json()
+
+        # The price-per-unit label follows the entry's selected unit.
+        self.page.goto(path + f"/fillup/{first['id']}/edit")
+        fuel = self.page.locator('select:has(option:text-is("Imperial gallon"))')
+        expect(fuel).to_have_value("1")
+        expect(self.page.get_by_text("Price per Imp gal", exact=True)).to_be_visible()
+        fuel.select_option("2")
+        expect(self.page.get_by_text("Price per US Gal", exact=True)).to_be_visible()
+
+        # Saving new defaults never modifies the history without explicit confirmation.
+        self.page.goto(path)
+        self.page.get_by_role("link", name="Edit Vehicle", exact=True).click()
+        self.page.locator('select:has(option:text-is("Imperial gallon"))').select_option("2")
+        self.page.locator('select:has(option:text-is("Use account distance unit"))').select_option("1")
+        with self.page.expect_response(lambda r: r.url.endswith("/api" + path) and r.request.method == "PUT" and r.ok):
+            self.page.get_by_role("button", name="Save", exact=True).click()
+        saved = self.page.request.get("/api" + path, headers=headers).json()
+        self.assertEqual(saved["distanceUnit"], 1)
+        self.assertEqual(saved["fuelUnit"], 2)
+        self.assertTrue(all(f["distanceUnit"] == 0 and f["fuelUnit"] == 1 for f in saved["fillups"]))
+        expect(self.page.get_by_role("link", name="Correct historical fuel units for this change")).to_be_visible()
+        self.page.get_by_role("link", name="Correct historical odometer units for this change").click()
+        expect(self.page.locator("#bulk-kind")).to_have_value("odometer")
+        expect(self.page.locator("#bulk-from")).to_have_value("0")
+        expect(self.page.locator("#bulk-to")).to_have_value("1")
+
+        def preview():
+            with self.page.expect_response(lambda r: r.url.endswith("/bulk-units/preview") and r.ok):
+                self.page.get_by_role("button", name="Preview changes", exact=True).click()
+
+        def apply():
+            self.page.locator("#bulk-confirm").check()
+            with self.page.expect_response(lambda r: r.url.endswith("/bulk-units/apply") and r.ok):
+                self.page.get_by_role("button", name="Apply selected changes").click()
+
+        preview()
+        expect(self.page.get_by_text("Matched 2 fillup(s) and 1 expense(s).", exact=True)).to_be_visible()
+        expect(self.page.get_by_role("button", name="Apply selected changes")).to_be_disabled()
+        # Preview is read-only and individual checkboxes restrict the write set.
+        source = self.page.request.get("/api" + path + "/fillups/" + first["id"], headers=headers).json()
+        self.assertEqual(source["odoReading"], 1000)
+        self.page.get_by_role("checkbox", name="Select record fillup:" + last["id"]).uncheck()
+        expect(self.page.get_by_test_id("bulk-selected-count")).to_have_text("Selected: 1 fillup(s), 1 expense(s).")
+        apply()
+        expect(self.page.get_by_text("Updated 1 fillup(s) and 1 expense(s).", exact=True)).to_be_visible()
+        data = self.page.request.get("/api" + path, headers=headers).json()
+        rows = {row["id"]: row for row in data["fillups"]}
+        self.assertEqual((rows[first["id"]]["odoReading"], rows[first["id"]]["distanceUnit"]), (1609, 1))
+        self.assertEqual((rows[last["id"]]["odoReading"], rows[last["id"]]["distanceUnit"]), (1300, 0))
+        self.assertEqual((data["expenses"][0]["odoReading"], data["expenses"][0]["distanceUnit"]), (1851, 1))
+        self.page.get_by_role("link", name="Back", exact=True).click()
+        expect(self.page.get_by_text("1609 Km", exact=True)).to_be_visible()
+        expect(self.page.get_by_text("1300 Mi", exact=True)).to_be_visible()
+        self.page.get_by_role("link", name="Bulk edit units", exact=True).click()
+
+        # Metadata-only fuel correction with a date filter, followed by
+        # physical conversion of the remaining source-unit record.
+        expect(self.page.locator("#bulk-kind")).to_have_value("fuel")
+        self.page.locator("#bulk-mode").select_option("relabel")
+        self.page.locator("#bulk-start").fill("2024-03-03")
+        self.page.locator("#bulk-end").fill("2024-03-03")
+        preview()
+        expect(self.page.get_by_text("Matched 1 fillup(s) and 0 expense(s).", exact=True)).to_be_visible()
+        apply()
+        expect(self.page.get_by_text("Updated 1 fillup(s) and 0 expense(s).", exact=True)).to_be_visible()
+        got = self.page.request.get("/api" + path + "/fillups/" + last["id"], headers=headers).json()
+        self.assertEqual((got["fuelUnit"], got["fuelQuantity"], got["perUnitPrice"], got["totalAmount"]), (2, 10, 3.5, 35))
+        self.page.locator("#bulk-mode").select_option("convert")
+        self.page.locator("#bulk-start").fill("")
+        self.page.locator("#bulk-end").fill("")
+        preview()
+        expect(self.page.get_by_text("Matched 1 fillup(s) and 0 expense(s).", exact=True)).to_be_visible()
+        apply()
+        expect(self.page.get_by_text("Updated 1 fillup(s) and 0 expense(s).", exact=True)).to_be_visible()
+        got = self.page.request.get("/api" + path + "/fillups/" + first["id"], headers=headers).json()
+        self.assertEqual(got["fuelUnit"], 2)
+        self.assertAlmostEqual(got["fuelQuantity"], 10 * 4.54609 / 3.785411784, places=5)
+        self.assertAlmostEqual(got["perUnitPrice"], 3.5 * 3.785411784 / 4.54609, places=5)
+        self.assertEqual(got["totalAmount"], 35)
+        self.assertEqual(got["odoReading"], 1609)
+        # Re-previewing the same source unit must yield no rows.
+        preview()
+        expect(self.page.get_by_text("No matching records.", exact=True)).to_be_visible()
 
 
 if __name__ == "__main__":

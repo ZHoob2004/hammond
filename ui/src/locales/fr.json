@@ -91,7 +91,7 @@
     "unit": {
         "long": {
             "litre": "Litre",
-            "gallon": "Gallon",
+            "gallon": "Gallon impérial",
             "kilowatthour": "Kilowatt Heure",
             "kilogram": "Kilogram",
             "usgallon": "US Gallon",
@@ -101,7 +101,7 @@
         },
         "short": {
             "litre": "Lt",
-            "gallon": "Gal",
+            "gallon": "Gal imp.",
             "kilowatthour": "KwH",
             "kilogram": "Kg",
             "usgallon": "US Gal",
