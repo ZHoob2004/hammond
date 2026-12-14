@@ -1,4 +1,4 @@
-import { latestOdometer } from './latest-odometer'
+import { latestOdometer, refreshLatestOdometer } from './latest-odometer'
 
 const row = (date, odoReading, distanceUnit = 0, extra = {}) => ({ date, odoReading, distanceUnit, ...extra })
 const older = '2024-01-15T08:00:00Z'
@@ -26,4 +26,31 @@ it('ignores missing, deleted, invalid or nonpositive readings', () => {
   expect(latestOdometer(vehicle, 0)).toBe('')
   expect(latestOdometer(null, 0)).toBe('')
   expect(latestOdometer(vehicle, 7)).toBe('')
+})
+
+it('refreshes a stale history but never overwrites input or a different vehicle', async () => {
+  const vm = { selectedVehicle: {id:'first'}, model: {odoReading:100}, me:{distanceUnit:0} }
+  const data = {fillups:[row(newer,120)]}
+  const fetch = jest.fn().mockResolvedValue(data)
+  await refreshLatestOdometer(vm,'model',fetch)
+  expect(fetch).toHaveBeenCalledWith('first')
+  expect(vm.model.odoReading).toBe(120)
+  let finish
+  const pending = () => new Promise(resolve => { finish = resolve })
+  for (const change of [
+    () => { vm.model.odoReading = 130 },
+    () => { vm.selectedVehicle = {id:'second'} },
+    () => { vm.model = {odoReading:140} },
+    () => { vm.me.distanceUnit = 1 },
+  ]) {
+    const promise = refreshLatestOdometer(vm,'model',pending)
+    change()
+    finish({fillups:[row(newer,999)]})
+    await promise
+    expect(vm.model.odoReading).not.toBe(999)
+  }
+  const log = jest.spyOn(console,'log').mockImplementation(() => {})
+  await refreshLatestOdometer(vm,'model',() => Promise.reject(new Error('offline')))
+  expect(vm.model.odoReading).toBe(140)
+  log.mockRestore()
 })

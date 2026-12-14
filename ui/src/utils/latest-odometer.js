@@ -14,3 +14,22 @@ export function latestOdometer(vehicle, targetUnit) {
     .sort((a, b) => b.date - a.date || b.reading - a.reading)
   return rows.length ? Math.round(rows[0].reading) : ''
 }
+
+// Refresh from the authoritative history after switching vehicles or saving.
+// A response must never overwrite user input or a newly selected vehicle.
+export async function refreshLatestOdometer(vm, modelKey, fetchVehicle) {
+  const model = vm[modelKey]
+  const reading = model.odoReading
+  const id = vm.selectedVehicle.id
+  const unit = vm.me.distanceUnit
+  try {
+    const vehicle = await fetchVehicle(id)
+    if (vm.selectedVehicle.id === id && vm[modelKey] === model &&
+        model.odoReading === reading && vm.me.distanceUnit === unit) {
+      model.odoReading = latestOdometer(vehicle, unit)
+    }
+  } catch (err) {
+    // The existing local suggestion is still useful if the refresh fails.
+    console.log(err)
+  }
+}

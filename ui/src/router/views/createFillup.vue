@@ -1,4 +1,5 @@
 <script>
+import { latestOdometer, refreshLatestOdometer } from '@utils/latest-odometer'
 import Layout from '@layouts/main.vue'
 import QuickEntryDisplay from '@components/quickEntryDisplay.vue'
 import store from '@state/store'
@@ -7,7 +8,6 @@ import { mapState } from 'vuex'
 import axios from 'axios'
 import { round } from 'lodash'
 import { format } from 'date-fns'
-import { latestOdometer } from '@utils/latest-odometer'
 
 export default {
   page: {
@@ -63,6 +63,7 @@ export default {
       this.fillupModel.odoReading = latestOdometer(vehicle, this.me.distanceUnit)
       this.fetchVehicleUsers()
       this.fetchVehicleFuelSubTypes()
+      this.refreshOdometerDefault()
     },
     'fillupModel.fuelQuantity': function(old, newOne) {
       this.fillupModel.totalAmount = round(this.fillupModel.fuelQuantity * this.fillupModel.perUnitPrice, 2)
@@ -84,9 +85,13 @@ export default {
     if (!this.fillup.id) {
       this.fillupModel = this.getEmptyFillup()
       this.fillupModel.userId = this.me.id
+      this.refreshOdometerDefault()
     }
   },
   methods: {
+    refreshOdometerDefault() {
+      return refreshLatestOdometer(this, 'fillupModel', id => axios.get('/api/vehicles/' + id).then(response => response.data))
+    },
     formatDate(date) {
       const finalFormat = this.me.dateFormat ? this.me.dateFormat : 'MM/dd/yyyy'
       return format(date, finalFormat)
@@ -165,6 +170,7 @@ export default {
               duration: 3000,
             })
             this.fillupModel = this.getEmptyFillup()
+            this.refreshOdometerDefault()
             if (this.processQuickEntry) {
               store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {})
             }
