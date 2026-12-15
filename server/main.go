@@ -3,6 +3,8 @@ package main
 import (
 	"log"
 	"os"
+	"net/http"
+	"strings"
 
 	"hammond/controllers"
 	"hammond/db"
@@ -22,21 +24,25 @@ func main() {
 	if err := db.Migrate(); err != nil {
 		log.Fatalf("migrate database: %v", err)
 	}
-	r := gin.Default()
+	r := gin.New()
+	// Gin's default request logger includes raw query parameters. Never
+	// emit bearer credentials from the legacy attachment URLs to logs.
+	r.Use(gin.LoggerWithFormatter(func(p gin.LogFormatterParams) string {
+		return p.Method + " " + strings.SplitN(p.Path, "?", 2)[0] + " " + http.StatusText(p.StatusCode) + "\n"
+	}))
 
 	r.Use(setupSettings())
 	r.Use(gin.Recovery())
 	r.Use(location.Default())
 	r.Use(static.Serve("/", static.LocalFile("./dist", true)))
 	r.NoRoute(func(c *gin.Context) {
-		//fmt.'Println(c.Request.URL.Path)
+		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
+			c.Status(http.StatusNotFound)
+			return
+		}
 		c.File("dist/index.html")
 	})
 	router := r.Group("/api")
-
-	dataPath := os.Getenv("DATA")
-
-	router.Static("/assets/", dataPath)
 
 	controllers.RegisterAnonController(router)
 	controllers.RegisterAnonMasterConroller(router)
@@ -60,9 +66,8 @@ func main() {
 func setupSettings() gin.HandlerFunc {
 	return func(c *gin.Context) {
 
-		setting := db.GetOrCreateSetting()
-		c.Set("setting", setting)
 		c.Writer.Header().Set("X-Clacks-Overhead", "GNU Terry Pratchett")
+		c.Header("Referrer-Policy", "no-referrer")
 
 		c.Next()
 	}

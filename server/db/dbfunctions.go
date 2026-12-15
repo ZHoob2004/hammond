@@ -9,12 +9,15 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+var ErrAlreadyInitialized = errors.New("system already initialized")
+
 func CanInitializeSystem() (bool, error) {
-	users, _ := GetAllUsers()
-	if len(*users) != 0 {
-		// db.MigrateClarkson("root:password@tcp(192.168.0.117:3306)/clarkson?charset=utf8mb4&parseTime=True&loc=Local")
-		return false,
-			fmt.Errorf("there are already users in the database. Migration can only be done on an empty database")
+	var count int64
+	if err := DB.Table("users").Count(&count).Error; err != nil {
+		return false, err
+	}
+	if count != 0 {
+		return false, ErrAlreadyInitialized
 	}
 	return true, nil
 }
@@ -33,16 +36,26 @@ func FindOneUser(condition interface{}) (User, error) {
 	err := DB.Where(condition).First(&model).Error
 	return model, err
 }
-func SetDisabledStatusForUser(userId string, isDisabled bool) error {
-	//Cannot do this for admin
-	tx := DB.Debug().Model(&User{}).Where("id= ? and role=?", userId, USER).Update("is_disabled", isDisabled)
-	return tx.Error
+func SetDisabledStatusForUser(userID string, disabled bool) error {
+	return DB.Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&User{}).Where("id = ? AND role = ? AND deleted_at IS NULL", userID, USER).Update("is_disabled", disabled)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return fmt.Errorf("active non-administrator account required")
+		}
+		if disabled {
+			return RevokeUserSessions(tx, userID)
+		}
+		return nil
+	})
 }
 func GetAllUsers() (*[]User, error) {
 
 	sorting := "created_at desc"
 	var users []User
-	result := DB.Order(sorting).Find(&users)
+	result := DB.Where("deleted_at IS NULL").Order(sorting).Find(&users)
 	return &users, result.Error
 }
 
@@ -52,7 +65,7 @@ func GetAllUsers() (*[]User, error) {
 const transactionOrder = "julianday(date) DESC, CASE distance_unit WHEN 0 THEN odo_reading * 1.609344 ELSE odo_reading END DESC, julianday(created_at) DESC, id DESC"
 
 func orderedTransactions(query *gorm.DB) *gorm.DB {
-	return query.Order(transactionOrder)
+	return query.Where("deleted_at IS NULL").Order(transactionOrder)
 }
 
 func GetAllVehicles(sorting string) (*[]Vehicle, error) {
@@ -67,7 +80,7 @@ func GetAllVehicles(sorting string) (*[]Vehicle, error) {
 func GetVehicleOwner(vehicleId string) (string, error) {
 	var mapping UserVehicle
 
-	tx := DB.Where("vehicle_id = ? AND is_owner = 1", vehicleId).First(&mapping)
+	tx := DB.Where("vehicle_id = ? AND is_owner = 1 AND deleted_at IS NULL", vehicleId).First(&mapping)
 
 	if tx.Error != nil {
 		return "", tx.Error
@@ -78,7 +91,7 @@ func GetVehicleOwner(vehicleId string) (string, error) {
 func GetVehicleUsers(vehicleId string) (*[]UserVehicle, error) {
 	var mapping []UserVehicle
 
-	tx := DB.Debug().Preload("User").Where("vehicle_id = ?", vehicleId).Find(&mapping)
+	tx := DB.Preload("User", "deleted_at IS NULL").Where("vehicle_id = ? AND deleted_at IS NULL", vehicleId).Find(&mapping)
 
 	if tx.Error != nil {
 		return nil, tx.Error
@@ -129,20 +142,18 @@ func UnshareVehicle(vehicleId, userId string) error {
 }
 
 func GetUserVehicles(id string) (*[]Vehicle, error) {
-	var toReturn []Vehicle
-	user, err := GetUserById(id)
-	if err != nil {
-		return nil, err
-	}
-	err = DB.Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).Model(user).Select("vehicles.*,user_vehicles.is_owner").Association("Vehicles").Find(&toReturn)
-	if err != nil {
-		return nil, err
-	}
-	return &toReturn, nil
+	toReturn := make([]Vehicle, 0)
+	err := DB.Model(&Vehicle{}).Select("vehicles.*, user_vehicles.is_owner").
+		Joins("JOIN user_vehicles ON user_vehicles.vehicle_id = vehicles.id").
+		Joins("JOIN users ON users.id = user_vehicles.user_id").
+		Where("user_vehicles.user_id = ? AND user_vehicles.deleted_at IS NULL AND vehicles.deleted_at IS NULL AND users.deleted_at IS NULL AND COALESCE(users.is_disabled, 0) = 0", id).
+		Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).
+		Find(&toReturn).Error
+	return &toReturn, err
 }
 func GetUserById(id string) (*User, error) {
 	var data User
-	result := DB.Preload(clause.Associations).First(&data, "id=?", id)
+	result := DB.Preload(clause.Associations).First(&data, "id=? AND deleted_at IS NULL", id)
 	return &data, result.Error
 }
 // VehicleOwnedBy reports ownership for an active vehicle and active user
@@ -164,18 +175,18 @@ func VehicleOwnedBy(tx *gorm.DB, vehicleID, userID string) (bool, error) {
 
 func GetVehicleById(id string) (*Vehicle, error) {
 	var vehicle Vehicle
-	result := DB.Preload(clause.Associations).Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).First(&vehicle, "id=?", id)
+	result := DB.Preload(clause.Associations).Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).First(&vehicle, "id=? AND deleted_at IS NULL", id)
 	return &vehicle, result.Error
 }
 func GetFillupById(id string) (*Fillup, error) {
 	var obj Fillup
-	result := DB.Preload(clause.Associations).First(&obj, "id=?", id)
+	result := DB.Preload(clause.Associations).First(&obj, "id=? AND deleted_at IS NULL", id)
 	return &obj, result.Error
 }
 
 func GetFillupsByVehicleId(id string) (*[]Fillup, error) {
 	var obj []Fillup
-	result := DB.Preload(clause.Associations).Order(transactionOrder).Find(&obj, &Fillup{VehicleID: id})
+	result := DB.Preload(clause.Associations).Where("vehicle_id = ? AND deleted_at IS NULL", id).Order(transactionOrder).Find(&obj)
 	return &obj, result.Error
 }
 func GetLatestFillupsByVehicleId(id string) (*Fillup, error) {
@@ -210,7 +221,7 @@ func FindExpensesForDateRange(vehicleIds []string, start, end time.Time) (*[]Exp
 
 func GetExpensesByVehicleId(id string) (*[]Expense, error) {
 	var obj []Expense
-	result := DB.Preload(clause.Associations).Order(transactionOrder).Find(&obj, &Expense{VehicleID: id})
+	result := DB.Preload(clause.Associations).Where("vehicle_id = ? AND deleted_at IS NULL", id).Order(transactionOrder).Find(&obj)
 	return &obj, result.Error
 }
 func GetLatestExpenseByVehicleId(id string) (*Expense, error) {
@@ -220,7 +231,7 @@ func GetLatestExpenseByVehicleId(id string) (*Expense, error) {
 }
 func GetExpenseById(id string) (*Expense, error) {
 	var obj Expense
-	result := DB.Preload(clause.Associations).First(&obj, "id=?", id)
+	result := DB.Preload(clause.Associations).First(&obj, "id=? AND deleted_at IS NULL", id)
 	return &obj, result.Error
 }
 
@@ -254,7 +265,7 @@ func GetAllQuickEntries(sorting string) (*[]QuickEntry, error) {
 		sorting = "created_at desc"
 	}
 	var quickEntries []QuickEntry
-	result := DB.Preload(clause.Associations).Order(sorting).Find(&quickEntries)
+	result := DB.Preload(clause.Associations).Where("deleted_at IS NULL").Order(sorting).Find(&quickEntries)
 	return &quickEntries, result.Error
 }
 func GetQuickEntriesForUser(userId, sorting string) (*[]QuickEntry, error) {
@@ -262,12 +273,12 @@ func GetQuickEntriesForUser(userId, sorting string) (*[]QuickEntry, error) {
 		sorting = "created_at desc"
 	}
 	var quickEntries []QuickEntry
-	result := DB.Preload(clause.Associations).Where("user_id = ?", userId).Order(sorting).Find(&quickEntries)
+	result := DB.Preload(clause.Associations).Where("user_id = ? AND deleted_at IS NULL", userId).Order(sorting).Find(&quickEntries)
 	return &quickEntries, result.Error
 }
 func GetQuickEntryById(id string) (*QuickEntry, error) {
 	var quickEntry QuickEntry
-	result := DB.Preload(clause.Associations).First(&quickEntry, "id=?", id)
+	result := DB.Preload(clause.Associations).First(&quickEntry, "id=? AND deleted_at IS NULL", id)
 	return &quickEntry, result.Error
 }
 func DeleteQuickEntryById(id string) error {
@@ -284,7 +295,7 @@ func SetQuickEntryAsProcessed(id string, processDate time.Time) error {
 
 func GetAttachmentById(id string) (*Attachment, error) {
 	var entry Attachment
-	result := DB.Preload(clause.Associations).First(&entry, "id=?", id)
+	result := DB.Preload(clause.Associations).First(&entry, "id=? AND deleted_at IS NULL", id)
 	return &entry, result.Error
 }
 func GetVehicleAttachments(vehicleId string) (*[]Attachment, error) {

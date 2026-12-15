@@ -1,8 +1,10 @@
 package controllers
 
 import (
-	"fmt"
+	"errors"
 	"net/http"
+	"os"
+	"sync"
 
 	"hammond/common"
 	"hammond/db"
@@ -12,6 +14,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// Serialize first-run initialization and migration within the server.
+// The DB also checks the guard inside the initialization transaction.
+var setupMutex sync.Mutex
+
 func RegisterSetupController(router *gin.RouterGroup) {
 	router.POST("/clarkson/check", canMigrate)
 	router.POST("/clarkson/migrate", migrate)
@@ -20,52 +26,62 @@ func RegisterSetupController(router *gin.RouterGroup) {
 
 func appInitialized(c *gin.Context) {
 	canInitialize, err := service.CanInitializeSystem()
-	message := ""
-	if err != nil {
-		message = err.Error()
+	if err != nil && !errors.Is(err, db.ErrAlreadyInitialized) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unable to determine initialization status"})
+		return
 	}
-	c.JSON(http.StatusOK, gin.H{"initialized": !canInitialize, "message": message})
+	c.JSON(http.StatusOK, gin.H{"initialized": !canInitialize, "message": ""})
+}
+
+func allowClarkson(c *gin.Context) bool {
+	// Legacy migration opens an operator-provided MySQL connection.
+	// Do not expose that first-run feature unless the operator opted in.
+	if os.Getenv("HAMMOND_ENABLE_CLARKSON_MIGRATION") != "true" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Clarkson migration is disabled"})
+		return false
+	}
+	canInitialize, err := service.CanInitializeSystem()
+	if !canInitialize || err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": "initialization unavailable"})
+		return false
+	}
+	return true
 }
 
 func canMigrate(c *gin.Context) {
-	var request models.ClarksonMigrationModel
-	if err := c.ShouldBind(&request); err == nil {
-		canMigrate, data, errr := db.CanMigrate(request.Url)
-		errorMessage := ""
-		if errr != nil {
-			errorMessage = errr.Error()
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"canMigrate": canMigrate,
-			"data":       data,
-			"message":    errorMessage,
-		})
-	} else {
-		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
+	setupMutex.Lock()
+	defer setupMutex.Unlock()
+	if !allowClarkson(c) {
+		return
 	}
+	var req models.ClarksonMigrationModel
+	if err := c.ShouldBind(&req); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
+		return
+	}
+	ok, data, err := db.CanMigrate(req.Url)
+	message := ""
+	if err != nil {
+		message = "unable to inspect Clarkson database"
+	}
+	c.JSON(http.StatusOK, gin.H{"canMigrate": ok, "data": data, "message": message})
 }
 
 func migrate(c *gin.Context) {
-	var request models.ClarksonMigrationModel
-	if err := c.ShouldBind(&request); err == nil {
-		canMigrate, _, _ := db.CanMigrate(request.Url)
-
-		if !canMigrate {
-			c.JSON(http.StatusBadRequest, fmt.Errorf("cannot migrate database. please check connection string"))
-			return
-		}
-
-		success, err := db.MigrateClarkson(request.Url)
-		if !success {
-			c.JSON(http.StatusBadRequest, err)
-			return
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"success": success,
-		})
-	} else {
-		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
+	setupMutex.Lock()
+	defer setupMutex.Unlock()
+	if !allowClarkson(c) {
+		return
 	}
+	var req models.ClarksonMigrationModel
+	if err := c.ShouldBind(&req); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
+		return
+	}
+	ok, err := db.MigrateClarkson(req.Url)
+	if err != nil || !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Clarkson migration failed"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true})
 }

@@ -15,7 +15,8 @@ func newUser(model *models.RegisterRequest, role db.Role, currency string, unit 
 		Email: strings.ToLower(model.Email), Name: model.Name, Role: role,
 		Currency: currency, DistanceUnit: unit, DateFormat: "MM/dd/yyyy",
 	}
-	return user, user.SetPassword(model.Password)
+	err := user.SetPassword(model.Password)
+	return user, err
 }
 
 func CreateUser(model *models.RegisterRequest, role db.Role) error {
