@@ -70,6 +70,7 @@ export default {
   watch: {
     selectedVehicle(vehicle, previous) {
       if (!vehicle || (previous && previous.id === vehicle.id) || this.expense.id) return
+      if (this.me && this.me.id) this.expenseModel.userId = this.me.id
       this.expenseModel.distanceUnit = vehicleDistanceUnit(vehicle, this.me)
       this.expenseModel.odoReading = latestOdometer(vehicle, this.expenseModel.distanceUnit)
       this.odometerSuggestion = this.expenseModel.odoReading
@@ -92,6 +93,20 @@ export default {
     }
   },
   methods: {
+    async finishQuickEntry() {
+      if (!this.processQuickEntry || !this.quickEntry) return
+      const entry = this.quickEntry
+      try {
+        await store.dispatch('vehicles/setQuickEntryAsProcessed', { id: entry.id })
+        if (this.quickEntry && this.quickEntry.id === entry.id) this.quickEntry = null
+      } catch (error) {
+        this.$buefy.toast.open({
+          message: this.$t('entry.receiptfailed'),
+          type: 'is-warning',
+          duration: 5000,
+        })
+      }
+    },
     entryError(error) {
       const details = error.response?.data?.errors
       return details ? Object.entries(details).map(([field, message]) => field + ': ' + message).join('; ') : error.message
@@ -141,9 +156,7 @@ export default {
               type: 'is-success',
               duration: 3000,
             })
-            if (this.processQuickEntry && this.quickEntry) {
-              store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {})
-            }
+            return this.finishQuickEntry()
           })
           .catch((ex) => {
             this.$buefy.toast.open({
@@ -169,11 +182,7 @@ export default {
             this.expenseModel.userId = this.me.id
             this.odometerSuggestion = this.expenseModel.odoReading
             this.refreshOdometerDefault()
-            if (this.processQuickEntry && this.quickEntry) {
-              store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {
-                this.quickEntry = null
-              })
-            }
+            return this.finishQuickEntry()
           })
           .catch((ex) => {
             this.$buefy.toast.open({
@@ -200,7 +209,7 @@ export default {
         <p class="subtitle">{{ selectedVehicle.nickname }} - {{ selectedVehicle.registration }}</p>
       </div>
       <div class="column is-one-third">
-        <QuickEntryDisplay v-model="quickEntry" :user="user" />
+        <QuickEntryDisplay v-model="quickEntry" :user="user" :entry-id="$route.query.quickEntryId || ''" />
       </div>
     </div>
     <form class="transaction-form" @submit.prevent="createExpense">
@@ -213,7 +222,7 @@ export default {
       </b-field>
       <b-field :label="$t('odometer')" class="entry-addons">
         <p class="control">
-          <b-select :value="expenseModel.distanceUnit" @input="changeDistanceUnit" required>
+          <b-select :value="expenseModel.distanceUnit" @input="changeDistanceUnit" :aria-label="$t('distanceunit')" required>
             <option :value="0">{{ $t('unit.short.miles') }}</option>
             <option :value="1">{{ $t('unit.short.kilometers') }}</option>
           </b-select>

@@ -40,6 +40,9 @@
         "editexpense": "Edit Expense",
         "context": "Driver, date and time",
         "unitprice": "Unit price",
+        "receipt": "Receipt",
+        "noreceipt": "No receipt selected",
+        "receiptfailed": "Transaction saved, but the receipt could not be marked as processed.",
         "positive": "Enter a number greater than zero.",
         "nonnegative": "Enter a valid non-negative number."
     },

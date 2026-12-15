@@ -85,6 +85,10 @@ export default {
   watch: {
     selectedVehicle(vehicle, previous) {
       if (!vehicle || (previous && previous.id === vehicle.id) || this.fillup.id) return
+      if (this.me && this.me.id) this.fillupModel.userId = this.me.id
+      if (vehicle.fuelUnit != null && this.fillupModel.fuelQuantity == null && this.fillupModel.perUnitPrice == null) {
+        this.fillupModel.fuelUnit = vehicle.fuelUnit
+      }
       this.fillupModel.distanceUnit = vehicleDistanceUnit(vehicle, this.me)
       this.fillupModel.odoReading = latestOdometer(vehicle, this.fillupModel.distanceUnit)
       this.odometerSuggestion = this.fillupModel.odoReading
@@ -113,6 +117,20 @@ export default {
       const { fuelQuantity, perUnitPrice } = this.fillupModel
       this.fillupModel.totalAmount = fuelQuantity == null || perUnitPrice == null
         ? null : round(fuelQuantity * perUnitPrice, 2)
+    },
+    async finishQuickEntry() {
+      if (!this.processQuickEntry || !this.quickEntry) return
+      const entry = this.quickEntry
+      try {
+        await store.dispatch('vehicles/setQuickEntryAsProcessed', { id: entry.id })
+        if (this.quickEntry && this.quickEntry.id === entry.id) this.quickEntry = null
+      } catch (error) {
+        this.$buefy.toast.open({
+          message: this.$t('entry.receiptfailed'),
+          type: 'is-warning',
+          duration: 5000,
+        })
+      }
     },
     entryError(error) {
       const details = error.response?.data?.errors
@@ -176,11 +194,7 @@ export default {
               type: 'is-success',
               duration: 3000,
             })
-            if (this.processQuickEntry && this.quickEntry) {
-              store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {
-                this.quickEntry = null
-              })
-            }
+            return this.finishQuickEntry()
           })
           .catch((ex) => {
             this.$buefy.toast.open({
@@ -206,9 +220,7 @@ export default {
             this.fillupModel.userId = this.me.id
             this.odometerSuggestion = this.fillupModel.odoReading
             this.refreshOdometerDefault()
-            if (this.processQuickEntry && this.quickEntry) {
-              store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {})
-            }
+            return this.finishQuickEntry()
           })
           .catch((ex) => {
             this.$buefy.toast.open({
@@ -235,7 +247,7 @@ export default {
         <p class="subtitle">{{ selectedVehicle.nickname }} - {{ selectedVehicle.registration }}</p>
       </div>
       <div class="column is-one-third">
-        <QuickEntryDisplay v-model="quickEntry" :user="user" />
+        <QuickEntryDisplay v-model="quickEntry" :user="user" :entry-id="$route.query.quickEntryId || ''" />
       </div>
     </div>
     <form class="transaction-form" @submit.prevent="createFillup">
@@ -248,7 +260,7 @@ export default {
       </b-field>
       <b-field :label="$t('odometer')" class="entry-addons">
         <p class="control">
-          <b-select :value="fillupModel.distanceUnit" @input="changeDistanceUnit" required>
+          <b-select :value="fillupModel.distanceUnit" @input="changeDistanceUnit" :aria-label="$t('distanceunit')" required>
             <option :value="0">{{ $t('unit.short.miles') }}</option>
             <option :value="1">{{ $t('unit.short.kilometers') }}</option>
           </b-select>
@@ -262,8 +274,8 @@ export default {
         <p class="control is-expanded">
           <DecimalEntry id="fillup-quantity" v-model="fillupModel.fuelQuantity" :aria-label="$t('quantity')" positive required @input="updateTotal" />
         </p>
-        <b-select v-model="fillupModel.fuelUnit" :placeholder="$t('fuelunit')" required>
-          <option v-for="(option, key) in fuelUnitMasters" :key="key" :value="key">
+        <b-select v-model.number="fillupModel.fuelUnit" :placeholder="$t('fuelunit')" required>
+          <option v-for="(option, key) in fuelUnitMasters" :key="key" :value="Number(key)">
             {{ $t('unit.long.' + option.key) }}
           </option>
         </b-select>

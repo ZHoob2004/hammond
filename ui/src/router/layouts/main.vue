@@ -181,6 +181,11 @@ export default {
   .home-vehicles .card-footer .primary-entry {
     font-weight: 600;
   }
+  .hammond-page .quick-entry-reference .select select {
+    min-width: 0;
+    width: 100%;
+    text-overflow: ellipsis;
+  }
   .hammond-page .bulk-preview-table input[type="checkbox"],
   .hammond-page #bulk-confirm {
     width: 1.25rem;

@@ -85,17 +85,17 @@ export default {
             <div class="card-content is-flex"
               ><p>{{ entry.comments }}</p></div
             >
-            <footer class="card-footer">
-              <router-link v-if="entry.processDate === null && vehicles.length" :to="`/vehicles/${vehicles[0].id}/fillup`" class="card-footer-item"
+            <footer class="card-footer receipt-actions">
+              <router-link v-if="entry.processDate === null && vehicles.length" :to="{ path: '/vehicles/' + vehicles[0].id + '/fillup', query: { quickEntryId: entry.id } }" class="card-footer-item"
                 >{{ $t('addfillup') }}</router-link
               >
-              <router-link v-if="entry.processDate === null && vehicles.length" :to="`/vehicles/${vehicles[0].id}/expense`" class="card-footer-item"
+              <router-link v-if="entry.processDate === null && vehicles.length" :to="{ path: '/vehicles/' + vehicles[0].id + '/expense', query: { quickEntryId: entry.id } }" class="card-footer-item"
                 >{{ $t('addexpense') }}</router-link
               >
 
-              <a v-if="entry.processDate === null" class="card-footer-item" @click="markProcessed(entry)">{{ $t('processed') }}</a>
+              <button v-if="entry.processDate === null" type="button" class="card-footer-item" @click="markProcessed(entry)">{{ $t('processed') }}</button>
               <p v-else class="card-footer-item">{{ $t('processedon') }} {{ parseAndFormatDateTime(entry.processDate) }}</p>
-              <a class="card-footer-item" type="is-danger" @click="deleteQuickEntry(entry)"> {{ $t('delete') }}</a>
+              <button class="card-footer-item" type="button" @click="deleteQuickEntry(entry)">{{ $t('delete') }}</button>
             </footer>
           </div>
         </div>
@@ -115,5 +115,16 @@ export default {
 }
 .card-equal-height .card-footer {
   margin-top: auto;
+}
+</style>
+
+<style scoped>
+.receipt-actions button {
+  font: inherit;
+  color: #485fc7;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid #ededed;
+  cursor: pointer;
 }
 </style>
