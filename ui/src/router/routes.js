@@ -313,8 +313,7 @@ export default [
           })
           .then((vehicle) => {
             routeTo.meta.tmp.vehicle = vehicle
-            store
-
+            return store
               .dispatch('vehicles/fetchFillupById', {
                 vehicleId: routeTo.params.vehicleId,
                 fillupId: routeTo.params.fillupId,
@@ -384,8 +383,7 @@ export default [
           })
           .then((vehicle) => {
             routeTo.meta.tmp.vehicle = vehicle
-            store
-
+            return store
               .dispatch('vehicles/fetchExpenseById', {
                 vehicleId: routeTo.params.vehicleId,
                 expenseId: routeTo.params.expenseId,

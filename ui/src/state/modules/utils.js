@@ -22,8 +22,8 @@ export const actions = {
     }
   },
   checkSize({ commit }) {
-    commit('CACHE_ISMOBILE', window.innerWidth < 600)
-    return window.innerWidth < 600
+    commit('CACHE_ISMOBILE', window.innerWidth <= 768)
+    return window.innerWidth <= 768
   },
   getSettings({ commit }) {
     return axios.get(`/api/settings`).then((response) => {

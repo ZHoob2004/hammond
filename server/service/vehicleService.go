@@ -8,7 +8,6 @@ import (
 	"hammond/db"
 	"hammond/models"
 
-	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -250,56 +249,65 @@ func UpdateFillup(fillupId string, model models.UpdateFillupRequest) error {
 		return err
 	}
 	unit, err := editedDistanceUnit(toUpdate.DistanceUnit, model.DistanceUnit)
-	if err != nil { return err }
-	// Retain the established typed update path; the explicit unit change
-	// is atomic with the other fields and can persist the zero enum (miles).
-	return db.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&toUpdate).Updates(db.Fillup{
-		VehicleID:       model.VehicleID,
-		FuelUnit:        *model.FuelUnit,
-		FuelQuantity:    model.FuelQuantity,
-		PerUnitPrice:    model.PerUnitPrice,
-		TotalAmount:     model.TotalAmount,
-		OdoReading:      model.OdoReading,
-		IsTankFull:      model.IsTankFull,
-		HasMissedFillup: model.HasMissedFillup,
-		Comments:        model.Comments,
-		FillingStation:  model.FillingStation,
-		UserID:          model.UserID,
-		FuelSubType:     model.FuelSubType,
-		Date:            model.Date,
-		}).Error; err != nil { return err }
-		if model.DistanceUnit != nil {
-			return tx.Model(&toUpdate).Update("distance_unit", unit).Error
-		}
-		return nil
-	})
+	if err != nil {
+		return err
+	}
+	// A single row-scoped map update preserves explicitly supplied zero
+	// values. Never use a preloaded record as the GORM model: its vehicle
+	// and user associations must not be saved as a side effect of editing.
+	fields := map[string]interface{}{
+		"vehicle_id": model.VehicleID, "fuel_unit": *model.FuelUnit,
+		"fuel_quantity": model.FuelQuantity, "per_unit_price": model.PerUnitPrice,
+		"total_amount": model.TotalAmount, "odo_reading": model.OdoReading,
+		"user_id": model.UserID, "date": model.Date,
+	}
+	if model.IsTankFull != nil {
+		fields["is_tank_full"] = *model.IsTankFull
+	}
+	if model.HasMissedFillup != nil {
+		fields["has_missed_fillup"] = *model.HasMissedFillup
+	}
+	// Preserve the prior API's treatment of omitted optional strings.
+	if model.Comments != "" {
+		fields["comments"] = model.Comments
+	}
+	if model.FillingStation != "" {
+		fields["filling_station"] = model.FillingStation
+	}
+	if model.FuelSubType != "" {
+		fields["fuel_sub_type"] = model.FuelSubType
+	}
+	if model.DistanceUnit != nil {
+		fields["distance_unit"] = unit
+	}
+	return db.DB.Model(&db.Fillup{}).Omit(clause.Associations).
+		Where("id = ?", fillupId).Updates(fields).Error
 }
 
-func UpdateExpense(fillupId string, model models.UpdateExpenseRequest) error {
-	toUpdate, err := GetExpenseById(fillupId)
+func UpdateExpense(expenseId string, model models.UpdateExpenseRequest) error {
+	toUpdate, err := GetExpenseById(expenseId)
 	if err != nil {
 		return err
 	}
 	unit, err := editedDistanceUnit(toUpdate.DistanceUnit, model.DistanceUnit)
-	if err != nil { return err }
-	// Retain the established typed update path; the explicit unit change
-	// is atomic with the other fields and can persist the zero enum (miles).
-	return db.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&toUpdate).Updates(db.Expense{
-		VehicleID:   model.VehicleID,
-		Amount:      model.Amount,
-		OdoReading:  model.OdoReading,
-		ExpenseType: model.ExpenseType,
-		Comments:    model.Comments,
-		UserID:      model.UserID,
-		Date:        model.Date,
-		}).Error; err != nil { return err }
-		if model.DistanceUnit != nil {
-			return tx.Model(&toUpdate).Update("distance_unit", unit).Error
-		}
-		return nil
-	})
+	if err != nil {
+		return err
+	}
+	fields := map[string]interface{}{
+		"vehicle_id": model.VehicleID, "amount": model.Amount,
+		"odo_reading": model.OdoReading, "user_id": model.UserID, "date": model.Date,
+	}
+	if model.ExpenseType != "" {
+		fields["expense_type"] = model.ExpenseType
+	}
+	if model.Comments != "" {
+		fields["comments"] = model.Comments
+	}
+	if model.DistanceUnit != nil {
+		fields["distance_unit"] = unit
+	}
+	return db.DB.Model(&db.Expense{}).Omit(clause.Associations).
+		Where("id = ?", expenseId).Updates(fields).Error
 }
 
 func DeleteFillupById(fillupId string) error {

@@ -5,7 +5,7 @@ jest.mock('axios', () => ({ get: jest.fn(), post: jest.fn() }))
 
 beforeEach(() => jest.clearAllMocks())
 
-it.each([[599, true], [600, false], [1440, false]])('classifies viewport width %d', (width, expected) => {
+it.each([[320, true], [599, true], [600, true], [740, true], [768, true], [769, false], [1440, false]])('classifies viewport width %d', (width, expected) => {
   const old = window.innerWidth
   try {
     window.innerWidth = width

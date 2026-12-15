@@ -2,6 +2,7 @@
 import { latestOdometer, refreshLatestOdometer, changeEntryDistanceUnit } from '@utils/latest-odometer'
 import { vehicleDistanceUnit } from '@utils/distance-unit'
 import Layout from '@layouts/main.vue'
+import DecimalEntry from '@components/decimalEntry.vue'
 import QuickEntryDisplay from '@components/quickEntryDisplay.vue'
 import store from '@state/store'
 
@@ -15,7 +16,7 @@ export default {
   page: {
     title: 'Create Fillup',
   },
-  components: { Layout, QuickEntryDisplay },
+  components: { Layout, QuickEntryDisplay, DecimalEntry },
   props: {
     vehicle: {
       type: Object,
@@ -33,9 +34,8 @@ export default {
     return {
       authError: null,
       tryingToCreate: false,
-      showMore: false,
+      showMore: !!(this.fillup.comments || this.fillup.fillingStation),
       quickEntry: null,
-      myVehicles: [],
       users: [],
       fuelSubTypes: [],
       selectedVehicle: this.vehicle,
@@ -68,6 +68,11 @@ export default {
     },
     ...mapState('users', ['me']),
     ...mapState('vehicles', ['fuelUnitMasters', 'fuelTypeMasters', 'vehicles']),
+    entryVehicles() {
+      const vehicles = this.vehicles || []
+      return vehicles.some(vehicle => vehicle.id === this.selectedVehicle.id)
+        ? vehicles : [this.selectedVehicle, ...vehicles]
+    },
     fuelPriceLabel() {
       const key = this.fuelUnitMasters?.[this.fillupModel.fuelUnit]?.key
       return key ? this.$t('per', { '0': this.$t('price'), '1': this.$t('unit.short.' + key) }) : this.$t('price')
@@ -84,6 +89,10 @@ export default {
   watch: {
     selectedVehicle(vehicle, previous) {
       if (!vehicle || (previous && previous.id === vehicle.id) || this.fillup.id) return
+      if (this.me && this.me.id) this.fillupModel.userId = this.me.id
+      if (vehicle.fuelUnit != null && this.fillupModel.fuelQuantity == null && this.fillupModel.perUnitPrice == null) {
+        this.fillupModel.fuelUnit = vehicle.fuelUnit
+      }
       this.fillupModel.distanceUnit = vehicleDistanceUnit(vehicle, this.me)
       this.fillupModel.odoReading = latestOdometer(vehicle, this.fillupModel.distanceUnit)
       this.odometerSuggestion = this.fillupModel.odoReading
@@ -91,20 +100,11 @@ export default {
       this.fetchVehicleFuelSubTypes()
       this.refreshOdometerDefault()
     },
-    'fillupModel.fuelQuantity': function(old, newOne) {
-      this.fillupModel.totalAmount = round(this.fillupModel.fuelQuantity * this.fillupModel.perUnitPrice, 2)
-    },
-    'fillupModel.perUnitPrice': function(old, newOne) {
-      this.fillupModel.totalAmount = round(this.fillupModel.fuelQuantity * this.fillupModel.perUnitPrice, 2)
-    },
-    quickEntry: function(newOne, old) {
-      if (old == null && newOne !== null) {
-        this.processQuickEntry = true
-      }
+    quickEntry(entry) {
+      this.processQuickEntry = !!entry
     },
   },
   mounted() {
-    this.myVehicles = this.vehicles
     this.selectedVehicle = this.vehicle
     this.fetchVehicleUsers()
     this.fetchVehicleFuelSubTypes()
@@ -116,6 +116,29 @@ export default {
     }
   },
   methods: {
+    updateTotal() {
+      const { fuelQuantity, perUnitPrice } = this.fillupModel
+      this.fillupModel.totalAmount = fuelQuantity == null || perUnitPrice == null
+        ? null : round(fuelQuantity * perUnitPrice, 2)
+    },
+    async finishQuickEntry() {
+      if (!this.processQuickEntry || !this.quickEntry) return
+      const entry = this.quickEntry
+      try {
+        await store.dispatch('vehicles/setQuickEntryAsProcessed', { id: entry.id })
+        if (this.quickEntry && this.quickEntry.id === entry.id) this.quickEntry = null
+      } catch (error) {
+        this.$buefy.toast.open({
+          message: this.$t('entry.receiptfailed'),
+          type: 'is-warning',
+          duration: 5000,
+        })
+      }
+    },
+    entryError(error) {
+      const details = error.response?.data?.errors
+      return details ? Object.entries(details).map(([field, message]) => field + ': ' + message).join('; ') : error.message
+    },
     changeDistanceUnit(unit) {
       return changeEntryDistanceUnit(this, 'fillupModel', unit, !!this.fillup.id)
     },
@@ -126,19 +149,27 @@ export default {
       const finalFormat = this.me.dateFormat ? this.me.dateFormat : 'MM/dd/yyyy'
       return format(date, finalFormat)
     },
+    selectVehicle(id) {
+      const vehicle = this.entryVehicles.find(vehicle => vehicle.id === id)
+      if (vehicle && vehicle.id !== this.selectedVehicle.id) this.selectedVehicle = vehicle
+    },
     fetchVehicleUsers() {
+      const vehicleId = this.selectedVehicle.id
+      this.users = []
       store
-        .dispatch('vehicles/fetchUsersByVehicleId', { vehicleId: this.selectedVehicle.id })
+        .dispatch('vehicles/fetchUsersByVehicleId', { vehicleId })
         .then((data) => {
-          this.users = data
+          if (this.selectedVehicle.id === vehicleId) this.users = data
         })
         .catch((err) => console.log(err))
     },
     fetchVehicleFuelSubTypes() {
+      const vehicleId = this.selectedVehicle.id
+      this.fuelSubTypes = []
       store
-        .dispatch('vehicles/fetchFuelSubtypesByVehicleId', { vehicleId: this.selectedVehicle.id })
+        .dispatch('vehicles/fetchFuelSubtypesByVehicleId', { vehicleId })
         .then((data) => {
-          this.fuelSubTypes = data
+          if (this.selectedVehicle.id === vehicleId) this.fuelSubTypes = data
         })
         .catch((err) => console.log(err))
     },
@@ -161,6 +192,7 @@ export default {
       }
     },
     async createFillup() {
+      if (this.tryingToCreate) return
       this.tryingToCreate = true
       this.fillupModel.vehicleId = this.selectedVehicle.id
       //  this.fillupModel.userId = this.me.id
@@ -173,16 +205,12 @@ export default {
               type: 'is-success',
               duration: 3000,
             })
-            if (this.processQuickEntry) {
-              store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {
-                this.quickEntry = null
-              })
-            }
+            return this.finishQuickEntry()
           })
           .catch((ex) => {
             this.$buefy.toast.open({
               duration: 5000,
-              message: ex,
+              message: this.entryError(ex),
               position: 'is-bottom',
               type: 'is-danger',
             })
@@ -203,14 +231,12 @@ export default {
             this.fillupModel.userId = this.me.id
             this.odometerSuggestion = this.fillupModel.odoReading
             this.refreshOdometerDefault()
-            if (this.processQuickEntry) {
-              store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {})
-            }
+            return this.finishQuickEntry()
           })
           .catch((ex) => {
             this.$buefy.toast.open({
               duration: 5000,
-              message: ex,
+              message: this.entryError(ex),
               position: 'is-bottom',
               type: 'is-danger',
             })
@@ -228,25 +254,79 @@ export default {
   <Layout>
     <div class="columns">
       <div class="column is-two-thirds">
-        <h1 class="title">{{ $t('createfillup') }}</h1>
-        <h1 class="subtitle">
-          {{ [selectedVehicle.nickname, selectedVehicle.registration, selectedVehicle.make, selectedVehicle.model].join(' | ') }}
-        </h1>
+        <h1 class="title">{{ $t(fillup.id ? 'entry.editfillup' : 'createfillup') }}</h1>
+        <p class="subtitle">{{ selectedVehicle.nickname }} - {{ selectedVehicle.registration }}</p>
       </div>
-      <div class="column is-one-thirds">
-        <QuickEntryDisplay v-model="quickEntry" :user="user" />
+      <div class="column is-one-third">
+        <QuickEntryDisplay v-model="quickEntry" :user="user" :entry-id="$route.query.quickEntryId || ''" />
       </div>
     </div>
-    <form class="" @submit.prevent="createFillup">
+    <form class="transaction-form" @submit.prevent="createFillup">
       <b-field :label="$t('selectvehicle')">
-        <b-select v-model="selectedVehicle" :placeholder="$t('vehicle')" required expanded :disabled="fillup.id">
-          <option v-for="option in myVehicles" :key="option.id" :value="option">
+        <b-select :value="selectedVehicle.id" :placeholder="$t('vehicle')" :aria-label="$t('selectvehicle')" required expanded :disabled="!!fillup.id" @input="selectVehicle">
+          <option v-for="option in entryVehicles" :key="option.id" :value="option.id">
             {{ option.nickname }}
           </option>
         </b-select>
       </b-field>
+      <b-field :label="$t('odometer')" class="entry-addons">
+        <p class="control">
+          <b-select :value="fillupModel.distanceUnit" @input="changeDistanceUnit" :aria-label="$t('distanceunit')" required>
+            <option :value="0">{{ $t('unit.short.miles') }}</option>
+            <option :value="1">{{ $t('unit.short.kilometers') }}</option>
+          </b-select>
+        </p>
+        <p class="control is-expanded">
+          <input id="fillup-odometer" v-model.number="fillupModel.odoReading" class="input" type="number"
+            inputmode="numeric" min="1" max="9007199254740991" step="1" :aria-label="$t('odometer')" required />
+        </p>
+      </b-field>
+      <b-field :label="$t('quantity') + `*`" class="entry-addons" addons>
+        <p class="control is-expanded">
+          <DecimalEntry id="fillup-quantity" v-model="fillupModel.fuelQuantity" :aria-label="$t('quantity')" positive required @input="updateTotal" />
+        </p>
+        <b-select v-model.number="fillupModel.fuelUnit" :placeholder="$t('fuelunit')" required>
+          <option v-for="(option, key) in fuelUnitMasters" :key="key" :value="Number(key)">
+            {{ $t('unit.long.' + option.key) }}
+          </option>
+        </b-select>
+      </b-field>
+      <b-field :label="fuelPriceLabel" class="entry-addons"
+        ><p class="control">
+          <span class="button is-static">{{ me.currency }}</span>
+        </p>
+        <p class="control is-expanded">
+          <DecimalEntry id="fillup-price" v-model="fillupModel.perUnitPrice" :aria-label="fuelPriceLabel" positive required @input="updateTotal" />
+        </p>
+      </b-field>
+      <b-field :label="$t('totalamountpaid')" class="entry-addons">
+        <p class="control">
+          <span class="button is-static">{{ me.currency }}</span>
+        </p>
+        <p class="control is-expanded">
+          <DecimalEntry id="fillup-total" v-model="fillupModel.totalAmount" :aria-label="$t('totalamountpaid')" positive required />
+        </p>
+      </b-field>
+      <b-field :label="$t('fuelsubtype')">
+        <b-autocomplete
+          v-model="fillupModel.fuelSubType"
+          :data="filteredFuelSubtypes"
+          placeholder="Octane etc."
+          clearable
+          @select="(option) => (fillupModel.fuelSubType = option)"
+        >
+        </b-autocomplete>
+      </b-field>
+      <b-field>
+        <b-checkbox v-model="fillupModel.isTankFull">{{ $t('getafulltank') }}</b-checkbox>
+      </b-field>
+      <b-field>
+        <b-checkbox v-model="fillupModel.hasMissedFillup">{{ $t('missfillupbefore') }}</b-checkbox>
+      </b-field>
+      <div class="entry-context">
+        <p class="entry-context-title">{{ $t('entry.context') }}</p>
       <b-field :label="$t('expenseby')">
-        <b-select v-model="fillupModel.userId" :placeholder="$t('user')" required expanded :disabled="fillup.id">
+        <b-select v-model="fillupModel.userId" :placeholder="$t('user')" required expanded :disabled="!!fillup.id">
           <option v-for="option in users" :key="option.userId" :value="option.userId">
             {{ option.name }}
           </option>
@@ -256,7 +336,7 @@ export default {
         <b-datepicker
           v-model="entryDate"
           :date-formatter="formatDate"
-          placeholder="this.$t('clicktoselect')"
+          :placeholder="$t('clicktoselect')"
           icon="calendar"
           trap-focus
           :max-date="new Date()"
@@ -264,54 +344,9 @@ export default {
         </b-datepicker>
       </b-field>
       <b-field :label="$t('time')">
-        <input v-model="entryTime" class="input" type="time" step="1" required />
+        <input v-model="entryTime" class="input" type="time" step="1" :aria-label="$t('time')" required />
       </b-field>
-      <b-field :label="$t('fuelsubtype')">
-        <b-autocomplete
-          v-model="fillupModel.fuelSubType"
-          :data="filteredFuelSubtypes"
-          placeholder="Octane etc."
-          clearable
-          autofocus
-          @select="(option) => (fillupModel.fuelSubType = option)"
-        >
-        </b-autocomplete>
-      </b-field>
-      <b-field :label="$t('quantity') + `*`" addons>
-        <b-input v-model.number="fillupModel.fuelQuantity" type="number" step=".001" min="0" expanded required></b-input>
-        <b-select v-model="fillupModel.fuelUnit" :placeholder="$t('fuelunit')" required>
-          <option v-for="(option, key) in fuelUnitMasters" :key="key" :value="key">
-            {{ $t('unit.long.' + option.key) }}
-          </option>
-        </b-select>
-      </b-field>
-      <b-field :label="fuelPriceLabel"
-        ><p class="control">
-          <span class="button is-static">{{ me.currency }}</span>
-        </p>
-        <b-input v-model.number="fillupModel.perUnitPrice" type="number" min="0" step=".001" expanded required></b-input>
-      </b-field>
-      <b-field :label="$t('totalamountpaid')">
-        <p class="control">
-          <span class="button is-static">{{ me.currency }}</span>
-        </p>
-        <b-input v-model.number="fillupModel.totalAmount" type="number" min="0" step=".001" expanded required></b-input>
-      </b-field>
-      <b-field :label="$t('odometer')">
-        <p class="control">
-          <b-select :value="fillupModel.distanceUnit" @input="changeDistanceUnit" required>
-            <option :value="0">{{ $t('unit.short.miles') }}</option>
-            <option :value="1">{{ $t('unit.short.kilometers') }}</option>
-          </b-select>
-        </p>
-        <b-input v-model.number="fillupModel.odoReading" type="number" min="0" expanded required></b-input>
-      </b-field>
-      <b-field>
-        <b-checkbox v-model="fillupModel.isTankFull">{{ $t('getafulltank') }}</b-checkbox>
-      </b-field>
-      <b-field>
-        <b-checkbox v-model="fillupModel.hasMissedFillup">{{ $t('missfillupbefore') }}</b-checkbox>
-      </b-field>
+      </div>
       <b-field>
         <b-switch v-model="showMore">{{ $t('fillmoredetails') }}</b-switch>
       </b-field>
@@ -323,24 +358,20 @@ export default {
           <b-input v-model="fillupModel.comments" type="textarea" expanded></b-input>
         </b-field>
       </fieldset>
-      <b-field>
-        <b-switch v-if="quickEntry" v-model="processQuickEntry">{{ $t('markquickentryprocessed') }}</b-switch>
+      <b-field v-if="quickEntry">
+        <b-switch v-model="processQuickEntry">{{ $t('markquickentryprocessed') }}</b-switch>
       </b-field>
-      <br />
-      <b-field>
+      <div class="entry-form-actions mt-4">
         <b-button
           tag="button"
           native-type="submit"
           :disabled="tryingToCreate"
           type="is-primary"
-          :value="$t('save')"
-          :label="$t('createfillup')"
           expanded
-        />
-        <p v-if="authError">
-          There was an error logging in to your account.
-        </p>
-      </b-field>
+          :loading="tryingToCreate"
+        >{{ $t('save') }}</b-button>
+        <router-link class="button" :to="'/vehicles/' + selectedVehicle.id">{{ $t('back') }}</router-link>
+      </div>
     </form>
   </Layout>
 </template>

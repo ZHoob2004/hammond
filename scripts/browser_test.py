@@ -3,6 +3,7 @@
 Usage: python scripts/browser_test.py http://127.0.0.1:3000
 All accounts and records must come from the smoke test, never production.
 """
+import base64
 from datetime import datetime, timezone
 import json
 import os
@@ -116,9 +117,12 @@ class BrowserRegression(unittest.TestCase):
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.login()
         expect(self.page.get_by_text("CI sedan - CI-001", exact=True)).to_be_visible()
-        # Route and form availability at phone size. Chart bounds are tracked in #4.
-        self.page.get_by_text("CI sedan - CI-001", exact=True).click()
-        self.page.get_by_role("link", name="Add Fillup", exact=True).click()
+        # Entry actions must be visible without expanding the summary.
+        card = self.page.locator(".home-vehicles .card").filter(has_text="CI sedan - CI-001")
+        link = card.get_by_role("link", name="Add Fillup", exact=True)
+        expect(link).to_be_visible()
+        self.assertGreaterEqual(link.bounding_box()["height"], 44)
+        link.click()
         expect(self.page.get_by_text("Create Fillup", exact=True).first).to_be_visible()
         expect(self.page.locator('input[type="number"]').first).to_be_visible()
 
@@ -516,6 +520,141 @@ class BrowserRegression(unittest.TestCase):
         preview()
         expect(self.page.get_by_text("No matching records.", exact=True)).to_be_visible()
 
+
+    def assert_no_page_overflow(self):
+        self.page.wait_for_function(
+            "() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1"
+        )
+
+    def test_11_mobile_numeric_create_edit_and_receipt(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.login()
+        headers = {"Authorization": self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")}
+        response = self.page.request.post("/api/vehicles", headers=headers, data={
+            "nickname": "Mobile entry", "registration": "MOBILE-001", "make": "Example",
+            "model": "Hatchback", "fuelUnit": 2, "fuelType": 0, "distanceUnit": 1,
+        })
+        self.assertEqual(response.status, 201, response.text())
+        vehicle = response.json()
+        path = f"/vehicles/{vehicle['id']}"
+
+        # Use an actual uploaded receipt and the Quick Entries action, not
+        # an API-only selection. The form must carry the selected receipt.
+        image = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB9sAAAAASUVORK5CYII="
+        )
+        uploaded = self.page.request.post("/api/quickEntries", headers=headers, multipart={
+            "file": {"name": "mobile-receipt.png", "mimeType": "image/png", "buffer": image},
+        })
+        self.assertEqual(uploaded.status, 201, uploaded.text())
+        receipt = uploaded.json()
+        self.page.goto("/quickEntries")
+        add = self.page.locator(".card").filter(has=self.page.locator(f'img[src*="{receipt["attachmentId"]}"]')).get_by_role("link", name="Add Fillup", exact=True)
+        expect(add).to_be_visible()
+        self.assert_no_page_overflow()
+        add.click()
+        expect(self.page.get_by_role("heading", name="Create Fillup")).to_be_visible()
+        reference = self.page.locator(f'select:has(option[value="{receipt["id"]}"])')
+        expect(reference).to_have_value(receipt["id"])
+        self.page.locator('select:has(option[value="' + vehicle["id"] + '"])').select_option(vehicle["id"])
+        odo = self.page.locator("#fillup-odometer")
+        qty = self.page.locator("#fillup-quantity")
+        price = self.page.locator("#fillup-price")
+        total = self.page.locator("#fillup-total")
+        expect(odo).to_have_attribute("inputmode", "numeric")
+        expect(odo).to_have_attribute("type", "number")
+        expect(odo).to_have_attribute("step", "1")
+        for control in [qty, price, total]:
+            expect(control).to_have_attribute("inputmode", "decimal")
+            self.assertTrue(control.evaluate("el => el.required"))
+            self.assertGreaterEqual(control.bounding_box()["height"], 44)
+        unit = self.page.locator('select:has(option:text-is("Mi"))')
+        expect(unit).to_have_value("1")
+        self.assert_no_page_overflow()
+        # Empty, fractional and negative odometers must not submit.
+        for reading in ["", "123.5", "-1"]:
+            odo.fill(reading)
+            self.assertFalse(odo.evaluate("el => el.checkValidity()"))
+        odo.fill("12345")
+        self.assertTrue(odo.evaluate("el => el.checkValidity()"))
+        for invalid in ["", "12abc", "-2", "1,2.3", "0"]:
+            qty.fill(invalid)
+            self.assertFalse(qty.evaluate("el => el.checkValidity()"))
+        qty.fill("12,3456")
+        price.fill("3.259")
+        expect(total).to_have_value(str(round(12.3456 * 3.259, 2)))
+        total.fill("40,25")
+        with self.page.expect_response(lambda r: r.url.endswith("/api" + path + "/fillups") and r.request.method == "POST" and r.ok) as saved:
+            self.page.get_by_role("button", name="Save", exact=True).click()
+        record = saved.value.json()
+        self.assertEqual(record["odoReading"], 12345)
+        self.assertEqual(record["distanceUnit"], 1)
+        self.assertAlmostEqual(record["fuelQuantity"], 12.3456, places=4)
+        self.assertAlmostEqual(record["perUnitPrice"], 3.259, places=4)
+        self.assertAlmostEqual(record["totalAmount"], 40.25, places=4)
+        expect(self.page.get_by_role("button", name="Save", exact=True)).to_be_enabled()
+        self.assertIsNotNone(self.page.request.get("/api/quickEntries/" + receipt["id"], headers=headers).json()["processDate"])
+
+        # Edit using the actual history link, and preserve recorded
+        # precision and manually supplied total while loading the record.
+        self.page.goto(path)
+        expect(self.page.get_by_text("12345 Km", exact=True)).to_be_visible()
+        self.assert_no_page_overflow()
+        self.page.get_by_role("link", name="Edit Fillup", exact=True).click()
+        expect(self.page).to_have_url(BASE + path + "/fillup/" + record["id"] + "/edit")
+        expect(qty).to_have_value("12.3456")
+        expect(price).to_have_value("3.259")
+        expect(total).to_have_value("40.25")
+        self.page.locator('select:has(option:text-is("Imperial gallon"))').select_option("0")
+        with self.page.expect_response(lambda r: r.url.endswith("/api" + path + "/fillups/" + record["id"]) and r.request.method == "PUT" and r.ok):
+            self.page.get_by_role("button", name="Save", exact=True).click()
+        self.page.reload()
+        expect(total).to_have_value("40.25")
+        expect(self.page.locator('select:has(option:text-is("Imperial gallon"))')).to_have_value("0")
+
+        self.page.goto(path)
+        self.page.get_by_role("link", name="Add Expense", exact=True).click()
+        expect(self.page.get_by_role("heading", name="Create Expense")).to_be_visible()
+        amount = self.page.locator("#expense-amount")
+        expense_odo = self.page.locator("#expense-odometer")
+        expect(amount).to_have_attribute("inputmode", "decimal")
+        expect(expense_odo).to_have_attribute("inputmode", "numeric")
+        self.page.get_by_label("Expense Type", exact=False).fill("Mobile service")
+        amount.fill("12,3456")
+        expense_odo.fill("12400")
+        with self.page.expect_response(lambda r: r.url.endswith("/api" + path + "/expenses") and r.request.method == "POST" and r.ok) as saved:
+            self.page.get_by_role("button", name="Save", exact=True).click()
+        expense = saved.value.json()
+        self.assertAlmostEqual(expense["amount"], 12.3456, places=4)
+        self.page.goto(path)
+        expect(self.page.get_by_text("Mobile service", exact=True)).to_be_visible()
+        self.page.get_by_role("link", name="Edit Expense", exact=True).click()
+        expect(self.page).to_have_url(BASE + path + "/expense/" + expense["id"] + "/edit")
+        expect(amount).to_have_value("12.3456")
+        amount.fill("0")
+        expense_odo.fill("0")
+        with self.page.expect_response(lambda r: r.url.endswith("/api" + path + "/expenses/" + expense["id"]) and r.request.method == "PUT" and r.ok):
+            self.page.get_by_role("button", name="Save", exact=True).click()
+        self.page.reload()
+        expect(amount).to_have_value("0")
+        expect(expense_odo).to_have_value("0")
+
+        # Exercise the actual routes at a narrow phone width, wider phone
+        # width and landscape, including the chart and bulk editor.
+        for width, height in [(320, 700), (430, 932), (740, 390)]:
+            self.page.set_viewport_size({"width": width, "height": height})
+            for route, selector in [
+                ("/", ".home-vehicles"),
+                (path, ".vehicle-actions"),
+                (path + "/fillup", "#fillup-odometer"),
+                (path + "/expense", "#expense-amount"),
+                (path + "/edit", "#vehicle-engine-size"),
+                (path + "/bulk-units", "#bulk-kind"),
+                ("/quickEntries", ".card"),
+            ]:
+                self.page.goto(route)
+                expect(self.page.locator(selector).first).to_be_visible()
+                self.assert_no_page_overflow()
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
