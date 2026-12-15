@@ -1,6 +1,6 @@
 # OpenID Connect / Authelia
 
-OIDC is optional. Local password login remains available, including when the provider is offline or misconfigured. Initialize Hammond with a local administrator before enabling SSO. Existing users should link their own provider identity rather than creating a second account.
+OIDC is optional. Local password login remains available, including when the provider is offline or misconfigured. Initialize Hammond with a local administrator before enabling SSO. Existing users can link their own provider identity, or the operator can explicitly enable automatic first-login linking, without creating a second account.
 
 ## Configuration
 
@@ -18,7 +18,7 @@ identity_providers:
         public: false
         authorization_policy: two_factor
         consent_mode: pre-configured
-        pre_configured_consent_duration: 1y
+        pre_configured_consent_duration: 365d
         require_pkce: true
         pkce_challenge_method: S256
         redirect_uris:

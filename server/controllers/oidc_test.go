@@ -315,3 +315,88 @@ func TestOIDCReturnPath(t *testing.T) {
 	}
 	if got:=safeOIDCReturn("/settings?x=1");got!="/settings?x=1" { t.Fatal(got) }
 }
+
+func TestOIDCAutoLinkPolicy(t *testing.T) {
+	t.Setenv("CONFIG", t.TempDir())
+	t.Setenv("HAMMOND_PUBLIC_URL", "https://hammond.example.test")
+	t.Setenv("HAMMOND_OIDC_ISSUER", "https://auth.example.test")
+	t.Setenv("HAMMOND_OIDC_CLIENT_ID", "hammond")
+	t.Setenv("HAMMOND_OIDC_CLIENT_SECRET", "test-only-secret")
+	t.Setenv("HAMMOND_OIDC_ENABLED", "true")
+	t.Setenv("HAMMOND_INSECURE_HTTP", "")
+	t.Setenv("HAMMOND_OIDC_AUTO_LINK", "")
+	t.Setenv("HAMMOND_OIDC_AUTO_PROVISION", "")
+	cfg,err:=service.LoadOIDCConfig()
+	if err!=nil || cfg.AutoLink || cfg.AutoProvision { t.Fatal("automatic policies must default to disabled",err) }
+	t.Setenv("HAMMOND_OIDC_AUTO_LINK", "true")
+	cfg,err=service.LoadOIDCConfig()
+	if err!=nil || !cfg.AutoLink || cfg.AutoProvision { t.Fatal("auto-link must be independent of provisioning",err) }
+
+	conn,err:=db.Init()
+	if err!=nil { t.Fatal(err) }
+	sqlDB,err:=conn.DB()
+	if err!=nil { t.Fatal(err) }
+	t.Cleanup(func(){sqlDB.Close()})
+	if err:=db.Migrate();err!=nil { t.Fatal(err) }
+	claims:=service.OIDCClaims{Issuer:cfg.Issuer,Subject:"admin-subject",Email:testfixture.AdminEmail,EmailVerified:true}
+	if _,err:=service.ResolveOIDCAccount(claims,true,true);err==nil { t.Fatal("OIDC allowed bootstrap") }
+	fixture,err:=testfixture.Seed(t.TempDir())
+	if err!=nil { t.Fatal(err) }
+	reject:=func(c service.OIDCClaims,link,provision bool){
+		t.Helper()
+		if _,err:=service.ResolveOIDCAccount(c,link,provision);err==nil { t.Fatalf("unexpected account resolution: %+v",c) }
+	}
+	reject(claims,false,false)
+	reject(claims,false,true)
+	unverified:=claims
+	unverified.EmailVerified=false
+	reject(unverified,true,true)
+	missing:=claims
+	missing.Email="not-a-local-user@example.test"
+	reject(missing,true,false)
+
+	// Case variants and historical accounts must not create ambiguity
+	// or allow a rejected match to fall through to auto-provisioning.
+	duplicate:=db.User{Email:strings.ToUpper(testfixture.AdminEmail),Name:"Duplicate email",Role:db.USER}
+	if err:=db.DB.Create(&duplicate).Error;err!=nil { t.Fatal(err) }
+	reject(claims,true,true)
+	if err:=db.DB.Model(&db.User{}).Where("id = ?",duplicate.ID).Update("deleted_at",time.Now()).Error;err!=nil { t.Fatal(err) }
+	reject(claims,true,true)
+	if err:=db.DB.Unscoped().Delete(&duplicate).Error;err!=nil { t.Fatal(err) }
+
+	driverClaims:=claims
+	driverClaims.Subject="driver-subject"
+	driverClaims.Email=testfixture.DriverEmail
+	if err:=db.SetDisabledStatusForUser(fixture.Driver.ID,true);err!=nil { t.Fatal(err) }
+	reject(driverClaims,true,true)
+	if err:=db.SetDisabledStatusForUser(fixture.Driver.ID,false);err!=nil { t.Fatal(err) }
+	if err:=db.DB.Model(&db.User{}).Where("id = ?",fixture.Driver.ID).Update("deleted_at",time.Now()).Error;err!=nil { t.Fatal(err) }
+	reject(driverClaims,true,true)
+	if err:=db.DB.Model(&db.User{}).Where("id = ?",fixture.Driver.ID).Update("deleted_at",nil).Error;err!=nil { t.Fatal(err) }
+
+	var before db.User
+	if err:=db.DB.Where("id = ?",fixture.Admin.ID).Take(&before).Error;err!=nil { t.Fatal(err) }
+	claims.Email=" "+strings.ToUpper(claims.Email)+" "
+	user,err:=service.ResolveOIDCAccount(claims,true,false)
+	if err!=nil || user.ID!=before.ID || user.Role!=db.ADMIN || user.Password!=before.Password ||
+		user.Email!=before.Email || user.Name!=before.Name || user.Currency!=before.Currency ||
+		user.DistanceUnit!=before.DistanceUnit || user.DateFormat!=before.DateFormat ||
+		user.FuelEconomyFormat!=before.FuelEconomyFormat {
+		t.Fatal("auto-link changed existing local account",err)
+	}
+	// A second identity for the same or a new issuer cannot take over.
+	replacement:=claims
+	replacement.Subject="different-subject"
+	reject(replacement,true,true)
+	replacement.Issuer="https://different-issuer.example.test"
+	reject(replacement,true,true)
+	// A bound subject is authoritative even with a changed/unverified
+	// email and both automatic policies subsequently disabled.
+	claims.Email=testfixture.DriverEmail
+	claims.EmailVerified=false
+	resolved,err:=service.ResolveOIDCAccount(claims,false,false)
+	if err!=nil || resolved.ID!=before.ID { t.Fatal("existing subject changed account",err) }
+	var users,links int64
+	if err:=db.DB.Model(&db.User{}).Count(&users).Error;err!=nil || users!=2 { t.Fatal("unexpected user count",users,err) }
+	if err:=db.DB.Model(&db.OIDCIdentity{}).Count(&links).Error;err!=nil || links!=1 { t.Fatal("unexpected identity count",links,err) }
+}
