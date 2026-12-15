@@ -120,5 +120,6 @@ func TestFuelEconomySummaryAndDraftPreview(t *testing.T) {
 	if err := db.SetDisabledStatusForUser(h.fixture.Driver.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	h.request(t, "GET", endpoint, driver, nil, 403)
+	// Disabling the account now revokes its session at the auth middleware.
+	h.request(t, "GET", endpoint, driver, nil, 401)
 }

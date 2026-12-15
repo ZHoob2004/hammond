@@ -26,7 +26,7 @@ func TestVehicleAndFileAuthorization(t *testing.T) {
 	}
 	h.request(t, "PUT", km, admin, map[string]any{}, 403)
 	h.request(t, "DELETE", km, admin, nil, 403)
-	h.request(t, "POST", "/import/generic", admin, map[string]any{"vehicleId": h.fixture.KmVehicle.ID, "data": []any{}}, 403)
+	h.request(t, "POST", "/import/generic", admin, map[string]any{"vehicleId": h.fixture.KmVehicle.ID, "timezone": "UTC", "data": []any{}}, 403)
 	for _, path := range []string{"/vehicles", "/me/vehicles"} {
 		list := decode[[]db.Vehicle](t, h.request(t, "GET", path, admin, nil, 200))
 		if len(list) != 1 || list[0].ID != h.fixture.MilesVehicle.ID {
