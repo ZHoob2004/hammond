@@ -3,6 +3,8 @@ import Layout from '@layouts/main.vue'
 import { authMethods } from '@state/helpers'
 import appConfig from '@src/app.config'
 import store from '@state/store'
+import axios from 'axios'
+import { safeReturnPath } from '@utils/auth-return'
 
 export default {
   page: {
@@ -17,6 +19,8 @@ export default {
       authError: null,
       tryingToLogIn: false,
       errorMessage: '',
+      oidc: null,
+      oidcPending: false,
     }
   },
   computed: {
@@ -29,11 +33,29 @@ export default {
           }
     },
   },
-  mounted() {
-    // console.log(process.env.API_BASE_URL)
+  async mounted() {
+    try {
+      const { data } = await axios.get('/api/auth/oidc/config')
+      this.oidc = data
+    } catch (_) {}
   },
   methods: {
     ...authMethods,
+    async startOIDC() {
+      this.oidcPending = true
+      this.errorMessage = ''
+      this.authError = null
+      try {
+        const { data } = await axios.post('/api/auth/oidc/start', {
+          returnTo: safeReturnPath(this.$route.query.redirectFrom),
+        })
+        window.location.assign(data.url)
+      } catch (error) {
+        this.authError = error
+        this.errorMessage = this.$t('oidc.unavailable')
+        this.oidcPending = false
+      }
+    },
     // Try to log the user in with the username
     // and password they provided.
     tryToLogIn() {
@@ -48,12 +70,12 @@ export default {
         .then((token) => {
           this.tryingToLogIn = false
           store.dispatch('users/me').then((data) => {
-            this.$router.push(this.$route.query.redirectFrom || { name: 'home' })
+            this.$router.push(this.$route.query.redirectFrom ? safeReturnPath(this.$route.query.redirectFrom) : { name: 'home' })
           })
           // Redirect to the originally requested page, or to the home page
         })
         .catch((error) => {
-          if (error.response.data?.errors?.login) {
+          if (error.response?.data?.errors?.login) {
             this.errorMessage = error.response.data.errors.login
           }
           this.tryingToLogIn = false
@@ -66,6 +88,18 @@ export default {
 
 <template>
   <Layout>
+    <b-notification v-if="$route.query.oidcError" type="is-danger" :closable="false" role="alert">
+      {{ $t('oidc.failed') }}
+    </b-notification>
+    <b-notification v-if="$route.query.logoutError" type="is-danger" :closable="false" role="alert">
+      {{ $t('oidc.logoutFailed') }}
+    </b-notification>
+    <div v-if="oidc && oidc.enabled" class="box">
+      <b-button type="is-primary" expanded :loading="oidcPending" :disabled="tryingToLogIn" @click="startOIDC">
+        {{ $t('oidc.signIn', { provider: oidc.label }) }}
+      </b-button>
+      <p class="help">{{ $t('oidc.localFallback') }}</p>
+    </div>
     <form @submit.prevent="tryToLogIn">
       <b-field :label="$t('email')"> <b-input v-model="username" tag="b-input" name="username" type="email" :placeholder="placeholders.username"/></b-field>
       <b-field :label="$t('password')">

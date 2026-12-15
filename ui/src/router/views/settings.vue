@@ -29,6 +29,10 @@ export default {
         fuelEconomyFormat: fuelEconomyFormat(this.me.fuelEconomyFormat),
       },
       tryingToSave: false,
+      oidc: null,
+      linkPassword: '',
+      linking: false,
+      linkError: '',
       fuelEconomyOptions: FUEL_ECONOMY_OPTIONS,
       changePassModel: {
         old: '',
@@ -70,7 +74,26 @@ export default {
       }
     },
   },
+  async mounted() {
+    try {
+      const { data } = await axios.get('/api/auth/oidc/link')
+      this.oidc = data
+    } catch (_) {}
+  },
   methods: {
+    async linkOIDC() {
+      this.linking = true
+      this.linkError = ''
+      try {
+        const { data } = await axios.post('/api/auth/oidc/link/start', { password: this.linkPassword })
+        this.linkPassword = ''
+        window.location.assign(data.url)
+      } catch (_) {
+        this.linkPassword = ''
+        this.linkError = this.$t('oidc.linkFailed')
+        this.linking = false
+      }
+    },
     changePassword() {
       if (!this.passwordValid) {
         return
@@ -190,7 +213,20 @@ export default {
         </form>
       </div>
       <div class="column">
-        <form class="box" @submit.prevent="changePassword">
+        <div v-if="oidc && oidc.enabled" class="box">
+          <h1 class="subtitle">{{ $t('oidc.account', { provider: oidc.label }) }}</h1>
+          <p v-if="$route.query.oidcError" class="help is-danger" role="alert">{{ $t('oidc.linkFailed') }}</p>
+          <p v-if="oidc.linked" class="has-text-success">{{ $t('oidc.linked') }}</p>
+          <form v-else-if="oidc.canLink" @submit.prevent="linkOIDC">
+            <p class="mb-3">{{ $t('oidc.linkDescription') }}</p>
+            <b-field :label="$t('oidc.currentPassword')">
+              <b-input v-model="linkPassword" type="password" required autocomplete="current-password" />
+            </b-field>
+            <b-button type="is-primary" native-type="submit" :loading="linking" :disabled="!linkPassword" expanded>{{ $t('oidc.link') }}</b-button>
+            <p v-if="linkError" class="help is-danger" role="alert">{{ linkError }}</p>
+          </form>
+        </div>
+        <form v-if="!oidc || !oidc.enabled || oidc.canLink" class="box" @submit.prevent="changePassword">
           <h1 class="subtitle">{{ $t('changepassword') }}</h1>
           <b-field :label="$t('oldpassword')">
             <b-input v-model="changePassModel.old" required minlength="6" password-reveal type="password"></b-input>
