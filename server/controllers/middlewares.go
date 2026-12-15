@@ -10,7 +10,8 @@ import (
 )
 
 // Accept the historical raw Authorization value and standard Bearer syntax.
-// All resources, including attachments, require a header credential.
+// Resources require either an explicit bearer header or a browser cookie.
+// Cookie-authenticated writes also require the same-origin CSRF header.
 // Never accept bearer credentials from URL query parameters.
 func authorizationToken(c *gin.Context) string {
 	header := strings.TrimSpace(c.GetHeader("Authorization"))

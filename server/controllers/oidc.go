@@ -195,6 +195,9 @@ func finishOIDC(c *gin.Context, load oidcLoader) {
 		fail()
 		return
 	}
-	establishBrowserSession(c, response)
+	if err := establishBrowserSession(c, response); err != nil {
+		fail()
+		return
+	}
 	c.Redirect(http.StatusSeeOther, safeOIDCReturn(flow.ReturnTo))
 }

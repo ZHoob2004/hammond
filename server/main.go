@@ -25,14 +25,14 @@ func main() {
 		log.Fatalf("migrate database: %v", err)
 	}
 	r := gin.New()
-	// Gin's default request logger includes raw query parameters. Never
-	// emit bearer credentials from the legacy attachment URLs to logs.
-	r.Use(gin.LoggerWithFormatter(func(p gin.LogFormatterParams) string {
-		return p.Method + " " + strings.SplitN(p.Path, "?", 2)[0] + " " + http.StatusText(p.StatusCode) + "\n"
-	}))
-
+	// The legacy Gin router must not derive redirects or security
+	// decisions from client-supplied X-Forwarded-* headers.
+	r.RedirectTrailingSlash = false
+	r.RedirectFixedPath = false
+	r.ForwardedByClientIP = false
+	r.Use(controllers.SafeRequestLogger(log.Default()))
 	r.Use(setupSettings())
-	r.Use(gin.Recovery())
+	r.Use(controllers.SafeRecovery(log.Default()))
 	r.Use(location.Default())
 	r.Use(static.Serve("/", static.LocalFile("./dist", true)))
 	r.NoRoute(func(c *gin.Context) {

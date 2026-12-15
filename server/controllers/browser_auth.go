@@ -53,14 +53,28 @@ func browserResponse(response models.LoginResponse) gin.H {
 	}
 }
 
-func establishBrowserSession(c *gin.Context, response models.LoginResponse) {
-	if previous, _ := c.Cookie(refreshCookieName()); previous != "" && previous != response.RefreshToken {
-		_ = service.LogoutSession(previous)
+func establishBrowserSession(c *gin.Context, response models.LoginResponse) error {
+	previousRefresh, _ := c.Cookie(refreshCookieName())
+	previousAccess, _ := c.Cookie(accessCookieName())
+	flow, _ := c.Cookie(flowCookieName())
+	if previousRefresh == response.RefreshToken {
+		previousRefresh = ""
 	}
+	if previousAccess == response.Token {
+		previousAccess = ""
+	}
+	if err := service.RevokeBrowserSession(previousRefresh, previousAccess, flow); err != nil {
+		// Do not silently replace a browser session whose revocation
+		// failed. The newly issued credentials have not been exposed.
+		_ = service.LogoutSession(response.RefreshToken)
+		return err
+	}
+	setBrowserCookie(c, flowCookieName(), "", -1)
 	setBrowserCookie(c, refreshCookieName(), response.RefreshToken, 20*24*60*60)
 	setBrowserCookie(c, accessCookieName(), response.Token, 72*60*60)
 	c.Header("Cache-Control", "no-store")
 	c.Header("Referrer-Policy", "no-referrer")
+	return nil
 }
 
 // A cross-origin HTML form cannot supply this non-simple header. There
@@ -83,7 +97,10 @@ func browserLogin(c *gin.Context) {
 		return
 	}
 	if response, ok := passwordSession(c); ok {
-		establishBrowserSession(c, response)
+		if err := establishBrowserSession(c, response); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "previous browser session could not be revoked"})
+			return
+		}
 		c.JSON(http.StatusOK, browserResponse(response))
 	}
 }
@@ -113,14 +130,16 @@ func browserLogout(c *gin.Context) {
 		return
 	}
 	refresh, _ := c.Cookie(refreshCookieName())
+	access, _ := c.Cookie(accessCookieName())
+	flow, _ := c.Cookie(flowCookieName())
+	c.Header("Cache-Control", "no-store")
+	if err := service.RevokeBrowserSession(refresh, access, flow); err != nil {
+		// Keep the HttpOnly credentials on failure so a retry can revoke
+		// the actual session. Do not claim success after losing the handle.
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "session revocation failed"})
+		return
+	}
 	clearBrowserCookies(c)
 	setBrowserCookie(c, flowCookieName(), "", -1)
-	c.Header("Cache-Control", "no-store")
-	if refresh != "" {
-		if err := service.LogoutSession(refresh); err != nil && err != service.ErrInvalidSession {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "session revocation failed"})
-			return
-		}
-	}
 	c.Status(http.StatusNoContent)
 }
