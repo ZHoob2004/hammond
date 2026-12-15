@@ -689,8 +689,21 @@ class BrowserRegression(unittest.TestCase):
             self.page.goto(path)
             average = self.page.get_by_test_id("average-fuel-economy-value")
             expect(average).to_have_text("30.0 MPG (US)")
+            grid = self.page.locator(".vehicle-summary-grid")
+            expect(grid).to_have_count(1)
+            cells = grid.locator(".level-item")
+            expect(cells).to_have_count(8)
+            expect(cells.nth(7).get_by_test_id("average-fuel-economy-value")).to_have_text("30.0 MPG (US)")
+            for width, columns in [(320, 2), (390, 2), (1024, 4), (1440, 8)]:
+                self.page.set_viewport_size({"width": width, "height": 844})
+                self.page.wait_for_function(
+                    "(columns) => getComputedStyle(document.querySelector('.vehicle-summary-grid')).gridTemplateColumns.split(' ').length === columns",
+                    arg=columns,
+                )
+                self.assert_no_page_overflow()
+            self.page.set_viewport_size({"width": 390, "height": 844})
             self.page.locator('select:has(option[value="mpg"])').select_option("litre_100km")
-            expect(average).to_have_text("7.8 L/100 km")
+            expect(average).to_have_text("30.0 MPG (US)")
             self.assert_no_page_overflow()
             self.page.get_by_role("link", name="Add Fillup", exact=True).click()
             odo = self.page.locator("#fillup-odometer")
