@@ -35,6 +35,17 @@
         "offerfuel": "Correct historical fuel units for this change",
         "offerodometer": "Correct historical odometer units for this change"
     },
+    "proxy": {
+        "link": "Link proxy account",
+        "linkDescription": "Your authentication proxy has identified you. Confirm your existing Hammond email and password to link that account, if it has not already been linked.",
+        "linkFailed": "Proxy account linking failed. Check your local credentials or ask the administrator to review the existing account link.",
+        "signOut": "Sign out at proxy",
+        "logoutNotice": "Your login is managed by the authentication proxy. Sign out at the proxy to end that session, or return to Hammond.",
+        "account": "Trusted proxy account",
+        "managed": "Your authentication proxy manages your login. Hammond checks that identity and your local permissions on every request.",
+        "oidcLinkRoute": "To link an OIDC identity manually, use a route without proxy identity headers and sign in locally.",
+        "passwordChanged": "Local password changed. Your proxy-managed login remains active."
+    },
     "oidc": {
         "signIn": "Sign in with {provider}",
         "localFallback": "Or sign in with your local Hammond account below.",

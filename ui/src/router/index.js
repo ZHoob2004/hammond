@@ -43,7 +43,7 @@ router.beforeEach(async (routeTo, routeFrom, next) => {
   }
   const authRequired = routeTo.matched.some(route => route.meta.authRequired)
   if (!authRequired && routeTo.name !== 'login') return next()
-  if (routeTo.name === 'login' && routeTo.query.logoutError) return next()
+  if (routeTo.name === 'login' && (routeTo.query.logoutError || routeTo.query.proxyLogout)) return next()
   if (!store.getters['auth/isInitialized']) return next({ name: 'initialize' })
 
   // A full reload or OIDC callback has no JavaScript auth state.

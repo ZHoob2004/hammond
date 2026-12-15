@@ -13,6 +13,15 @@ export const mutations = {
     state.currentUser = newValue ? {
       name: newValue.name, email: newValue.email, role: newValue.role, sessionId: newValue.sessionId,
     } : null
+    if (newValue?.authMethod === 'proxy' && typeof newValue.sessionId === 'string' && newValue.sessionId.startsWith('proxy_')) {
+      state.currentUser.authMethod = 'proxy'
+      state.currentUser.logoutUrl = newValue.logoutUrl || ''
+      // Not an authentication credential. The server independently
+      // validates the trusted proxy assertion on every request.
+      axios.defaults.headers.common['X-Hammond-Session'] = newValue.sessionId
+    } else {
+      delete axios.defaults.headers.common['X-Hammond-Session']
+    }
     state.revision = (state.revision || 0) + 1
   },
   SET_INITIALIZATION_STATUS(state, newValue) {
@@ -57,6 +66,7 @@ export const actions = {
       window.localStorage.removeItem('system.initialized')
     } catch (_) {}
     delete axios.defaults.headers.common.Authorization
+    delete axios.defaults.headers.common['X-Hammond-Session']
     axios.defaults.headers.common['X-Hammond-CSRF'] = '1'
   },
 
@@ -75,7 +85,8 @@ export const actions = {
     // Unlike JS-stored credentials, HttpOnly cookies cannot be cleared
     // locally. Require the server's logout response; do not report a
     // successful logout while offline.
-    await axios.post('/api/auth/browser/logout', {})
+    const response = await axios.post('/api/auth/browser/logout', {})
+    return response?.data
   },
 
   async validate({ commit, state, dispatch }) {

@@ -168,6 +168,20 @@ jobs:
           HAMMOND_E2E_ARTIFACTS: ${{ runner.temp }}/hammond-browser-artifacts
         run: |
           "$RUNNER_TEMP/hammond-e2e/bin/python" scripts/browser_test.py http://127.0.0.1:3000
+      - name: Trusted proxy HTTPS browser regression
+        if: matrix.arch == 'amd64'
+        run: |
+          set -eu
+          docker network create hammond-proxy-ci
+          gateway="$(docker network inspect --format '{{(index .IPAM.Config 0).Gateway}}' hammond-proxy-ci)"
+          docker run -d --name hammond-proxy-ci --network hammond-proxy-ci \
+            -e HAMMOND_PUBLIC_URL=https://127.0.0.1:3443 \
+            -e HAMMOND_PROXY_AUTH_ENABLED=true \
+            -e HAMMOND_PROXY_AUTH_AUTO_LINK=true \
+            -e HAMMOND_PROXY_AUTH_TRUSTED_PROXIES="$gateway/32" hammond:ci
+          backend="$(docker inspect --format '{{(index .NetworkSettings.Networks "hammond-proxy-ci").IPAddress}}' hammond-proxy-ci)"
+          python3 scripts/smoke.py "http://$backend:3000"
+          "$RUNNER_TEMP/hammond-e2e/bin/python" scripts/proxy_browser_test.py "$backend"
       - uses: actions/upload-artifact@v7
         if: always() && matrix.arch == 'amd64'
         with:
@@ -185,10 +199,14 @@ jobs:
           retention-days: 2
       - name: Container diagnostics
         if: failure()
-        run: docker logs hammond-ci || true
+        run: |
+          docker logs hammond-ci || true
+          docker logs hammond-proxy-ci || true
       - name: Clean up
         if: always()
-        run: docker rm -fv hammond-ci || true
+        run: |
+          docker rm -fv hammond-ci hammond-proxy-ci || true
+          docker network rm hammond-proxy-ci || true
 
   validate-manifest:
     needs: [backend, frontend, container]

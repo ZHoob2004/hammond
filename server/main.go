@@ -18,6 +18,9 @@ import (
 )
 
 func main() {
+	if _, err := service.LoadProxyAuthConfig(); err != nil {
+		log.Fatalf("invalid trusted proxy authentication configuration: %v", err)
+	}
 	if _, err := db.Init(); err != nil {
 		log.Fatalf("initialize database: %v", err)
 	}

@@ -427,7 +427,23 @@ export default [
     meta: {
       beforeResolve(routeTo, routeFrom, next) {
         store.dispatch('auth/logOut')
-          .then(() => next({ name: 'login' }))
+          .then((result) => {
+            if (result?.proxyManaged) {
+              if (result.logoutUrl) {
+                // Only the operator-configured HTTPS logout URL is
+                // accepted; no request-supplied destination.
+                const target = new URL(result.logoutUrl)
+                if (target.protocol === 'https:' && !target.username && !target.password) {
+                  window.location.assign(target.href)
+                  next(false)
+                  return
+                }
+              }
+              next({ name: 'login', query: { proxyLogout: '1' } })
+              return
+            }
+            next({ name: 'login' })
+          })
           .catch(() => next({ name: 'login', query: { logoutError: '1' } }))
       },
     },

@@ -29,7 +29,7 @@ export default {
         },
         {
           name: 'logout',
-          title: this.$t('menu.logout'),
+          title: () => this.currentUser?.authMethod === 'proxy' ? this.$t('proxy.signOut') : this.$t('menu.logout'),
         },
       ],
       loggedOutNavRoutes: [

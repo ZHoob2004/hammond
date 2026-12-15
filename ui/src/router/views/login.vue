@@ -21,6 +21,7 @@ export default {
       errorMessage: '',
       oidc: null,
       oidcPending: false,
+      proxy: null,
     }
   },
   computed: {
@@ -34,10 +35,12 @@ export default {
     },
   },
   async mounted() {
-    try {
-      const { data } = await axios.get('/api/auth/oidc/config')
-      this.oidc = data
-    } catch (_) {}
+    const [oidc, proxy] = await Promise.all([
+      axios.get('/api/auth/oidc/config').catch(() => null),
+      axios.get('/api/auth/proxy/config').catch(() => null),
+    ])
+    this.oidc = oidc?.data
+    this.proxy = proxy?.data
   },
   methods: {
     ...authMethods,
@@ -77,6 +80,8 @@ export default {
         .catch((error) => {
           if (error.response?.data?.errors?.login) {
             this.errorMessage = error.response.data.errors.login
+          } else if (this.proxy?.asserted) {
+            this.errorMessage = this.$t('proxy.linkFailed')
           }
           this.tryingToLogIn = false
           this.authError = error
@@ -95,13 +100,20 @@ export default {
       {{ $t('oidc.logoutFailed') }}
       <router-link :to="{ name: 'logout' }">{{ $t('oidc.retryLogout') }}</router-link>
     </b-notification>
-    <div v-if="oidc && oidc.enabled" class="box">
+    <b-notification v-if="$route.query.proxyLogout" type="is-info" :closable="false">
+      {{ $t('proxy.logoutNotice') }}
+      <router-link :to="{ name: 'home' }">{{ $t('menu.home') }}</router-link>
+    </b-notification>
+    <b-notification v-else-if="proxy && proxy.asserted" type="is-info" :closable="false">
+      {{ $t('proxy.linkDescription') }}
+    </b-notification>
+    <div v-if="oidc && oidc.enabled && !(proxy && proxy.asserted)" class="box">
       <b-button type="is-primary" expanded :loading="oidcPending" :disabled="tryingToLogIn" @click="startOIDC">
         {{ $t('oidc.signIn', { provider: oidc.label }) }}
       </b-button>
       <p class="help">{{ $t('oidc.localFallback') }}</p>
     </div>
-    <form @submit.prevent="tryToLogIn">
+    <form v-if="!($route.query.proxyLogout && proxy && proxy.asserted)" @submit.prevent="tryToLogIn">
       <b-field :label="$t('email')"> <b-input v-model="username" tag="b-input" name="username" type="email" :placeholder="placeholders.username"/></b-field>
       <b-field :label="$t('password')">
         <b-input v-model="password" tag="b-input" name="password" type="password" :placeholder="placeholders.password" />
@@ -109,7 +121,7 @@ export default {
       <b-button tag="button" native-type="submit" :disabled="tryingToLogIn" type="is-primary">
         <BaseIcon v-if="tryingToLogIn" name="sync" spin />
         <span v-else>
-          {{ $t('login') }}
+          {{ proxy && proxy.asserted ? $t('proxy.link') : $t('login') }}
         </span>
       </b-button>
       <p v-if="authError"> {{ $t('loginerror', { msg: errorMessage }) }}</p>

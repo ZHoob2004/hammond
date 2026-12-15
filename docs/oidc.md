@@ -59,7 +59,9 @@ If HAMMOND_OIDC_AUTO_PROVISION=true, an otherwise unknown identity with a verifi
 
 ## Forward authentication and SSO
 
-Authelia's reverse-proxy access-control rules and OIDC client authorization policies are independent. Hammond does not trust reverse-proxy identity headers. It does not require Authelia forward-auth middleware; its own authenticated sessions protect API resources. Prefer routing the Hammond hostname directly to Hammond, including the callback, to preserve native local-login fallback if Authelia is unavailable. A home-network forward-auth bypass does not bypass OIDC authentication.
+Authelia's reverse-proxy access-control rules and OIDC client authorization policies are independent. By default, Hammond does not trust reverse-proxy identity headers. OIDC does not require Authelia forward-auth middleware; its own authenticated sessions protect API resources. Prefer an unasserted route for OIDC and local-login fallback. A home-network forward-auth bypass does not bypass OIDC authentication.
+
+[Trusted proxy authentication](proxy-auth.md) is an independent opt-in alternative. On requests that contain a valid trusted identity assertion, that identity is authoritative; do not start OIDC or route the OIDC callback through an asserting proxy route. Both methods can coexist with separate access routes that follow the canonical public origin and strip untrusted identity headers. For an OIDC-only installation leave proxy authentication disabled.
 
 The login page offers a Sign in with Authelia button. With an existing Authelia session satisfying the client policy and remembered consent, the redirect normally requires no credentials. Hammond does not automatically initiate an OIDC redirect on first visit. Authelia's pre-configured consent can remember approval; implicit consent is available for trusted confidential clients but discouraged by Authelia. Its documentation distinguishes OIDC authorization policies from forward-auth access control. For different home/remote authentication levels, define a client-specific OIDC authorization policy using network rules; do not try to use an OIDC bypass policy.
 
