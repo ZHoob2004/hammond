@@ -4,7 +4,7 @@ import { parseAndFormatDateTime } from '@utils/format-date'
 import { mapState } from 'vuex'
 import { mileageStartDate } from '@utils/mileage-range'
 import { distanceUnitKey } from '@utils/distance-unit'
-import { FUEL_ECONOMY_OPTIONS, fuelEconomyFormat } from '@utils/fuel-economy'
+import { FUEL_ECONOMY_OPTIONS, fuelEconomyFormat, formatFuelEconomy } from '@utils/fuel-economy'
 import axios from 'axios'
 import currencyFormatter from 'currency-formatter'
 import store from '@state/store'
@@ -40,6 +40,8 @@ export default {
       tryingToUpload: false,
       title: '',
       stats: null,
+      economyTotals: null,
+      economySerial: 0,
       users: [],
       dateRangeOptions: [
         { label: this.$t('thisweek'), value: 'this_week' },
@@ -72,6 +74,9 @@ export default {
     },
     mileageSince() {
       return this.getStartDate()
+    },
+    averageFuelEconomy() {
+      return formatFuelEconomy(this.economyTotals, this.mileageOption)
     },
     summaryObject() {
       if (this.stats == null) {
@@ -115,7 +120,16 @@ export default {
     },
   },
 
+  watch: {
+    'vehicle.id'() {
+      this.fetchFuelEconomy()
+    },
+  },
+  beforeDestroy() {
+    this.economySerial++
+  },
   mounted() {
+    this.fetchFuelEconomy()
     this.fetchFillups()
     this.fetchExpenses()
 
@@ -125,6 +139,17 @@ export default {
   },
   methods: {
     distanceUnitKey,
+    async fetchFuelEconomy() {
+      const serial = ++this.economySerial
+      const id = this.vehicle.id
+      this.economyTotals = null
+      try {
+        const { data } = await axios.get('/api/vehicles/' + id + '/fuel-economy')
+        if (serial === this.economySerial && this.vehicle.id === id) this.economyTotals = data
+      } catch (error) {
+        if (serial === this.economySerial) console.log(error)
+      }
+    },
     fetchAttachments() {
       store
         .dispatch('vehicles/fetchAttachmentsByVehicleId', { vehicleId: this.vehicle.id })
@@ -175,6 +200,7 @@ export default {
           .then((data) => {
             this.fetchVehicleStats()
             this.fetchFillups()
+            this.fetchFuelEconomy()
           })
           .catch((err) => console.log(err))
       }
@@ -345,6 +371,11 @@ export default {
           <b-icon pack="fas" icon="trash" type="is-danger"> </b-icon
         ></b-button>
       </div>
+    </div>
+    <div class="box has-text-centered" data-testid="average-fuel-economy">
+      <p class="heading">{{ $t('economy.average') }} ({{ $t('alltime') }})</p>
+      <p class="title is-4 mb-1" data-testid="average-fuel-economy-value">{{ averageFuelEconomy }}</p>
+      <p v-if="economyTotals && economyTotals.intervals" class="help">{{ $t('economy.intervals', { count: economyTotals.intervals }) }}</p>
     </div>
     <div v-for="(currencyLevel, index) in summaryObject" :key="index" class="level box mobile-summary">
       <div v-for="item in currencyLevel" :key="item.label" class="level-item has-text-centered">

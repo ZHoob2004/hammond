@@ -35,6 +35,13 @@
         "offerfuel": "Correct historical fuel units for this change",
         "offerodometer": "Correct historical odometer units for this change"
     },
+    "economy": {
+        "average": "Average fuel economy",
+        "intervals": "{count} complete full-to-full interval(s)",
+        "estimate": "Estimated fuel economy",
+        "calculating": "Calculating…",
+        "unavailable": "Requires a valid full-to-full interval and fuel quantity."
+    },
     "entry": {
         "editfillup": "Edit Fillup",
         "editexpense": "Edit Expense",
