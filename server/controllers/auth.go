@@ -2,9 +2,7 @@ package controllers
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
 	"hammond/common"
@@ -12,177 +10,144 @@ import (
 	"hammond/models"
 	"hammond/service"
 
-	"github.com/dgrijalva/jwt-go"
 	"github.com/gin-gonic/gin"
 )
 
 func RegisterAnonController(router *gin.RouterGroup) {
 	router.POST("/login", userLogin)
 	router.POST("/auth/initialize", initializeSystem)
-
-}
-func RegisterAuthController(router *gin.RouterGroup) {
-
+	// A refresh token must work after the access token has expired.
 	router.POST("/refresh", refresh)
+	router.POST("/logout", logout)
+}
+
+func RegisterAuthController(router *gin.RouterGroup) {
 	router.GET("/me", me)
 	router.POST("/register", ShouldBeAdmin(), userRegister)
 	router.POST("/changePassword", changePassword)
-
 }
 
 func ShouldBeAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		model := c.MustGet("userModel").(db.User)
-		if model.Role != db.ADMIN {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{})
-		} else {
-			c.Next()
+		model, ok := c.Get("userModel")
+		user, valid := model.(db.User)
+		if !ok || !valid || user.ID == "" || user.Role != db.ADMIN {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "administrator required"})
+			return
 		}
+		c.Next()
 	}
 }
 
 func me(c *gin.Context) {
-	user, err := service.GetUserById(c.MustGet("userId").(string))
+	user, err := service.GetUserById(c.GetString("userId"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{})
+		c.JSON(http.StatusUnauthorized, gin.H{})
+		return
 	}
 	c.JSON(http.StatusOK, user)
 }
 
 func userRegister(c *gin.Context) {
-	var registerRequest models.RegisterRequest
-	if err := c.ShouldBind(&registerRequest); err != nil {
+	var req models.RegisterRequest
+	if err := c.ShouldBind(&req); err != nil {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
 		return
 	}
-
-	if err := service.CreateUser(&registerRequest, *registerRequest.Role); err != nil {
+	if req.Role == nil || (*req.Role != db.ADMIN && *req.Role != db.USER) {
+		c.JSON(http.StatusUnprocessableEntity, common.NewError("role", errors.New("valid role required")))
+		return
+	}
+	if err := service.CreateUser(&req, *req.Role); err != nil {
 		c.JSON(http.StatusUnprocessableEntity, common.NewError("database", err))
 		return
 	}
-
 	c.JSON(http.StatusCreated, gin.H{"success": true})
 }
+
 func initializeSystem(c *gin.Context) {
-
-	canInitialize, err := service.CanInitializeSystem()
-	if !canInitialize {
-		c.JSON(http.StatusUnprocessableEntity, err)
-		return
-	}
-
-	var registerRequest models.RegisterRequest
-	if err := c.ShouldBind(&registerRequest); err != nil {
+	setupMutex.Lock()
+	defer setupMutex.Unlock()
+	var req models.RegisterRequest
+	if err := c.ShouldBind(&req); err != nil {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
 		return
 	}
-	service.UpdateSettings(registerRequest.Currency, *registerRequest.DistanceUnit)
-
-	if err := service.CreateUser(&registerRequest, db.ADMIN); err != nil {
+	if err := service.InitializeSystem(&req); err != nil {
 		c.JSON(http.StatusUnprocessableEntity, common.NewError("initializeSystem", err))
 		return
 	}
-
-	service.UpdateSettings(registerRequest.Currency, *registerRequest.DistanceUnit)
-
 	c.JSON(http.StatusCreated, gin.H{"success": true})
 }
 
 func userLogin(c *gin.Context) {
-	var loginRequest models.LoginRequest
-	if err := c.ShouldBind(&loginRequest); err != nil {
+	var req models.LoginRequest
+	if err := c.ShouldBind(&req); err != nil {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
 		return
 	}
-	user, err := db.FindOneUser(&db.User{Email: strings.ToLower(loginRequest.Email)})
-
+	var user db.User
+	err := db.DB.Where("email = ? AND deleted_at IS NULL AND COALESCE(is_disabled, 0) = 0", strings.ToLower(req.Email)).Take(&user).Error
+	if err != nil || user.CheckPassword(req.Password) != nil {
+		c.JSON(http.StatusForbidden, common.NewError("login", errors.New("invalid credentials or disabled account")))
+		return
+	}
+	response, err := service.IssueSession(user)
 	if err != nil {
-		c.JSON(http.StatusForbidden, common.NewError("login", errors.New("not Registered email or invalid password")))
+		c.JSON(http.StatusForbidden, common.NewError("login", errors.New("unable to establish session")))
 		return
 	}
-
-	if user.CheckPassword(loginRequest.Password) != nil {
-		c.JSON(http.StatusForbidden, common.NewError("login", errors.New("not Registered email or invalid password")))
-		return
-	}
-
-	if user.IsDisabled {
-		c.JSON(http.StatusForbidden, common.NewError("login", errors.New("your user has been disabled by the admin. Please contact them to get it re-enabled")))
-		return
-	}
-	UpdateContextUserModel(c, user.ID)
-	token, refreshToken := common.GenToken(user.ID, user.Role)
-	response := models.LoginResponse{
-		Name:         user.Name,
-		Email:        user.Email,
-		Token:        token,
-		RefreshToken: refreshToken,
-		Role:         user.RoleDetail().Key,
-	}
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, response)
 }
 
+type refreshRequest struct {
+	RefreshToken string `json:"refreshToken" binding:"required"`
+}
+
 func refresh(c *gin.Context) {
-	type tokenReqBody struct {
-		RefreshToken string `json:"refreshToken"`
-	}
-	tokenReq := tokenReqBody{}
-	c.Bind(&tokenReq)
-
-	token, _ := jwt.Parse(tokenReq.RefreshToken, func(token *jwt.Token) (interface{}, error) {
-		// Don't forget to validate the alg is what you expect:
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-		}
-
-		// hmacSampleSecret is a []byte containing your secret, e.g. []byte("my_secret_key")
-		return []byte(os.Getenv("JWT_SECRET")), nil
-	})
-	if claims, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
-		// Get the user record from database or
-		// run through your business logic to verify if the user can log in
-		user, err := service.GetUserById(claims["id"].(string))
-		if err == nil {
-
-			token, refreshToken := common.GenToken(user.ID, user.Role)
-
-			response := models.LoginResponse{
-				Name:         user.Name,
-				Email:        user.Email,
-				Token:        token,
-				RefreshToken: refreshToken,
-				Role:         user.RoleDetail().Key,
-			}
-			c.JSON(http.StatusOK, response)
-		} else {
-
-			c.JSON(http.StatusUnauthorized, gin.H{})
-		}
-	} else {
-
+	var req refreshRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{})
+		return
 	}
+	response, err := service.RefreshSession(req.RefreshToken, authorizationToken(c))
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{})
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, response)
+}
+
+func logout(c *gin.Context) {
+	var req refreshRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{})
+		return
+	}
+	if err := service.LogoutSession(req.RefreshToken); err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{})
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.Status(http.StatusNoContent)
 }
 
 func changePassword(c *gin.Context) {
-	var request models.ChangePasswordRequest
-	if err := c.ShouldBind(&request); err != nil {
+	var req models.ChangePasswordRequest
+	if err := c.ShouldBind(&req); err != nil {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
 		return
 	}
-	user, err := service.GetUserById(c.GetString("userId"))
-
-	if err != nil {
-		c.JSON(http.StatusForbidden, common.NewError("changePassword", errors.New("not Registered email or invalid password")))
-		return
-	}
-
-	if user.CheckPassword(request.OldPassword) != nil {
+	user := c.MustGet("userModel").(db.User)
+	if user.CheckPassword(req.OldPassword) != nil {
 		c.JSON(http.StatusForbidden, common.NewError("changePassword", errors.New("incorrect old password")))
 		return
 	}
-
-	user.SetPassword(request.NewPassword)
-	success, _ := service.UpdatePassword(user.ID, request.NewPassword)
-	c.JSON(http.StatusOK, success)
+	if err := service.ChangePassword(user, req.NewPassword); err != nil {
+		c.JSON(http.StatusUnprocessableEntity, common.NewError("changePassword", err))
+		return
+	}
+	c.JSON(http.StatusOK, true)
 }

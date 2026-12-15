@@ -4,12 +4,7 @@ package common
 import (
 	"fmt"
 	"math/rand"
-	"os"
-	"time"
 
-	"hammond/db"
-
-	"github.com/dgrijalva/jwt-go"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
@@ -48,28 +43,6 @@ func KmToMiles(km float32) float32 {
 
 func MilesToKm(miles float32) float32 {
 	return miles * KmPerMile
-}
-
-// A Util function to generate jwt_token which can be used in the request header
-func GenToken(id string, role db.Role) (string, string) {
-	jwt_token := jwt.New(jwt.GetSigningMethod("HS256"))
-	// Set some claims
-	jwt_token.Claims = jwt.MapClaims{
-		"id":   id,
-		"role": role,
-		"exp":  time.Now().Add(time.Hour * 24 * 3).Unix(),
-	}
-	// Sign and get the complete encoded token as a string
-	token, _ := jwt_token.SignedString([]byte(os.Getenv("JWT_SECRET")))
-
-	refreshToken := jwt.New(jwt.SigningMethodHS256)
-	rtClaims := refreshToken.Claims.(jwt.MapClaims)
-	rtClaims["id"] = id
-	rtClaims["exp"] = time.Now().Add(time.Hour * 24 * 20).Unix()
-
-	rt, _ := refreshToken.SignedString([]byte(os.Getenv("JWT_SECRET")))
-
-	return token, rt
 }
 
 // My own Error type that will help return my customized Error info
