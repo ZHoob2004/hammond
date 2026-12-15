@@ -58,6 +58,13 @@ func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption stri
 	if err := db.DB.Where("vehicle_id = ? AND deleted_at IS NULL", vehicleId).Find(&fillups).Error; err != nil {
 		return nil, err
 	}
+	return calculateMileage(fillups, since, mileageOption)
+}
+
+// calculateMileage is the shared, read-only interval engine for the chart,
+// all-time summary and draft preview. Sorting is performed on a copy.
+func calculateMileage(rows []db.Fillup, since time.Time, mileageOption string) ([]models.MileageModel, error) {
+	fillups := append([]db.Fillup(nil), rows...)
 	for _, reading := range fillups {
 		if math.IsNaN(odometerKM(reading)) || reading.OdoReading < 0 {
 			return nil, fmt.Errorf("invalid odometer reading or distance unit in fillup %s", reading.ID)
@@ -94,6 +101,7 @@ func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption stri
 		previous = reading
 
 		mileage := models.MileageModel{
+			FillupID: current.ID,
 			Date: current.Date, VehicleID: current.VehicleID,
 			FuelUnit: current.FuelUnit, FuelQuantity: current.FuelQuantity,
 			PerUnitPrice: current.PerUnitPrice, Currency: current.Currency,
@@ -122,6 +130,8 @@ func GetMileageByVehicleId(vehicleId string, since time.Time, mileageOption stri
 					mileage.CostPerMile = finiteMileage(totalCost / (distanceKM / common.KmPerMile))
 				}
 				if fuelValid && positiveFinite(litres) {
+					mileage.IntervalDistanceKM = distanceKM
+					mileage.IntervalFuelLitres = litres
 					switch mileageOption {
 					case "litre_100km":
 						mileage.Mileage = finiteMileage(100 * litres / distanceKM)

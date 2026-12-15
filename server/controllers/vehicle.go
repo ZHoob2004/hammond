@@ -20,6 +20,8 @@ func RegisterVehicleController(router *gin.RouterGroup) {
 	router.PUT("/vehicles/:id", updateVehicle)
 	router.DELETE("/vehicles/:id", deleteVehicle)
 	router.GET("/vehicles/:id/stats", getVehicleStats)
+	router.GET("/vehicles/:id/fuel-economy", getFuelEconomyTotals)
+	router.POST("/vehicles/:id/fuel-economy/preview", previewFuelEconomy)
 	router.GET("/vehicles/:id/users", getVehicleUsers)
 	router.POST("/vehicles/:id/users/:subId", shareVehicle)
 	router.DELETE("/vehicles/:id/users/:subId", unshareVehicle)

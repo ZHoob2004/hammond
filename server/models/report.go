@@ -8,6 +8,11 @@ import (
 )
 
 type MileageModel struct {
+	// Internal interval contributions are shared with summary and preview.
+	// They deliberately do not change the existing mileage chart wire format.
+	FillupID           string  `json:"-"`
+	IntervalDistanceKM float64 `json:"-"`
+	IntervalFuelLitres float64 `json:"-"`
 	Date         time.Time   `form:"date" json:"date" binding:"required" time_format:"2006-01-02"`
 	VehicleID    string      `form:"vehicleId" json:"vehicleId" binding:"required"`
 	FuelUnit     db.FuelUnit `form:"fuelUnit" json:"fuelUnit" binding:"required"`
