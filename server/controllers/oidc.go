@@ -78,6 +78,12 @@ func startOIDC(c *gin.Context, load oidcLoader, link bool) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
+	_, _, present, ok := inspectProxyRequest(c)
+	if !ok { return }
+	if present {
+		c.JSON(http.StatusConflict, gin.H{"error": "OIDC requires a route without proxy identity headers"})
+		return
+	}
 	client, err := load()
 	if err != nil || !secureBrowserCookies() {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "OIDC unavailable"})
@@ -147,6 +153,15 @@ func finishOIDC(c *gin.Context, load oidcLoader) {
 	}
 	browser, _ := c.Cookie(flowCookieName())
 	setBrowserCookie(c, flowCookieName(), "", -1)
+	_, _, present, ok := inspectProxyRequest(c)
+	if !ok { return }
+	if present {
+		// Do not establish an independent OIDC cookie under an
+		// authoritative proxy identity, even during a pending callback.
+		_ = service.RevokeBrowserSession("", "", browser)
+		fail()
+		return
+	}
 	query := c.Request.URL.Query()
 	if len(query["state"]) != 1 {
 		fail()

@@ -26,6 +26,18 @@ func authorizationToken(c *gin.Context) string {
 
 func AuthMiddleware(auto401 bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		cfg, assertion, present, ok := inspectProxyRequest(c)
+		if !ok { return }
+		if present {
+			authenticateProxyRequest(c, cfg, assertion)
+			return
+		}
+		// A page that was authenticated by a proxy must never silently
+		// fall back to a stale local cookie if its assertion disappears.
+		if strings.HasPrefix(c.GetHeader(proxyContextHeader), "proxy_") {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "proxy authentication no longer present"})
+			return
+		}
 		token := authorizationToken(c)
 		if c.GetHeader("Authorization") == "" {
 			token, _ = c.Cookie(accessCookieName())

@@ -22,6 +22,7 @@ func RegisterAnonController(router *gin.RouterGroup) {
 	router.POST("/auth/browser/login", browserLogin)
 	router.POST("/auth/browser/session", browserSession)
 	router.POST("/auth/browser/logout", browserLogout)
+	router.GET("/auth/proxy/config", proxyAuthConfig)
 	registerOIDCRoutes(router)
 }
 
@@ -84,18 +85,24 @@ func initializeSystem(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"success": true})
 }
 
-func passwordSession(c *gin.Context) (models.LoginResponse, bool) {
+func passwordUser(c *gin.Context) (db.User, bool) {
 	var req models.LoginRequest
 	if err := c.ShouldBind(&req); err != nil {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
-		return models.LoginResponse{}, false
+		return db.User{}, false
 	}
 	var user db.User
 	err := db.DB.Where("email = ? AND deleted_at IS NULL AND COALESCE(is_disabled, 0) = 0", strings.ToLower(req.Email)).Take(&user).Error
 	if err != nil || user.CheckPassword(req.Password) != nil {
 		c.JSON(http.StatusForbidden, common.NewError("login", errors.New("invalid credentials or disabled account")))
-		return models.LoginResponse{}, false
+		return db.User{}, false
 	}
+	return user, true
+}
+
+func passwordSession(c *gin.Context) (models.LoginResponse, bool) {
+	user, ok := passwordUser(c)
+	if !ok { return models.LoginResponse{}, false }
 	response, err := service.IssueSession(user)
 	if err != nil {
 		c.JSON(http.StatusForbidden, common.NewError("login", errors.New("unable to establish session")))

@@ -96,6 +96,25 @@ func browserLogin(c *gin.Context) {
 	if !requireBrowserRequest(c) {
 		return
 	}
+	cfg, assertion, present, ok := inspectProxyRequest(c)
+	if !ok { return }
+	if present {
+		// A password entered on a trusted proxy route is an explicit
+		// proof-of-possession link, not an independent local session.
+		if c.GetHeader("Authorization") != "" {
+			forbidden(c)
+			return
+		}
+		verified, ok := passwordUser(c)
+		if !ok { return }
+		user, err := service.LinkProxyAccount(cfg, assertion, verified)
+		if err != nil {
+			proxyAccountError(c, err)
+			return
+		}
+		establishProxyBrowser(c, cfg, assertion, user)
+		return
+	}
 	if response, ok := passwordSession(c); ok {
 		if err := establishBrowserSession(c, response); err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "previous browser session could not be revoked"})
@@ -110,6 +129,25 @@ func browserSession(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
+	cfg, assertion, present, ok := inspectProxyRequest(c)
+	if !ok { return }
+	if present {
+		if c.GetHeader("Authorization") != "" {
+			forbidden(c)
+			return
+		}
+		user, err := service.ResolveProxyAccount(cfg, assertion, true)
+		if err != nil {
+			proxyAccountError(c, err)
+			return
+		}
+		establishProxyBrowser(c, cfg, assertion, user)
+		return
+	}
+	if strings.HasPrefix(c.GetHeader(proxyContextHeader), "proxy_") {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "proxy authentication no longer present"})
+		return
+	}
 	refresh, _ := c.Cookie(refreshCookieName())
 	access, _ := c.Cookie(accessCookieName())
 	response, err := service.RefreshSession(refresh, access)
@@ -129,6 +167,8 @@ func browserLogout(c *gin.Context) {
 	if !requireBrowserRequest(c) {
 		return
 	}
+	cfg, _, present, ok := inspectProxyRequest(c)
+	if !ok { return }
 	refresh, _ := c.Cookie(refreshCookieName())
 	access, _ := c.Cookie(accessCookieName())
 	flow, _ := c.Cookie(flowCookieName())
@@ -141,5 +181,11 @@ func browserLogout(c *gin.Context) {
 	}
 	clearBrowserCookies(c)
 	setBrowserCookie(c, flowCookieName(), "", -1)
+	if present {
+		// Hammond has no authority to end the proxy's session. Return
+		// an explicit instruction rather than claim that SSO has ended.
+		c.JSON(http.StatusOK, gin.H{"proxyManaged": true, "logoutUrl": cfg.LogoutURL})
+		return
+	}
 	c.Status(http.StatusNoContent)
 }
