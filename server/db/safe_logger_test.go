@@ -21,11 +21,11 @@ func TestSafeSQLLoggerNeverExpandsPrivateParameters(t *testing.T) {
 		return "", 0
 	}
 	ctx := context.Background()
-	l.Trace(ctx, time.Now(), errors.New("private-password-hash"), sql)
-	l.Trace(ctx, time.Now().Add(-time.Second), nil, sql)
-	l.Trace(ctx, time.Now(), gorm.ErrRecordNotFound, sql)
-	l.LogMode(logger.Info).Trace(ctx, time.Now(), nil, sql)
-	l.LogMode(logger.Silent).Trace(ctx, time.Now(), errors.New("private-verifier"), sql)
+	l.Trace(ctx, time.Now(), sql, errors.New("private-password-hash"))
+	l.Trace(ctx, time.Now().Add(-time.Second), sql, nil)
+	l.Trace(ctx, time.Now(), sql, gorm.ErrRecordNotFound)
+	l.LogMode(logger.Info).Trace(ctx, time.Now(), sql, nil)
+	l.LogMode(logger.Silent).Trace(ctx, time.Now(), sql, errors.New("private-verifier"))
 	if strings.Contains(buf.String(), "private-") {
 		t.Fatal("private error value logged")
 	}
