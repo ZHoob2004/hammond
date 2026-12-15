@@ -23,8 +23,23 @@ func allUsers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, err)
 		return
 	}
-	c.JSON(http.StatusOK, users)
-
+	if c.MustGet("userModel").(db.User).Role == db.ADMIN {
+		c.JSON(http.StatusOK, users)
+		return
+	}
+	// Vehicle owners need a directory to share vehicles. Do not expose
+	// other accounts' email, role, preferences, or vehicle data.
+	type directoryEntry struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	directory := make([]directoryEntry, 0)
+	for _, user := range *users {
+		if !user.IsDisabled {
+			directory = append(directory, directoryEntry{ID: user.ID, Name: user.Name})
+		}
+	}
+	c.JSON(http.StatusOK, directory)
 }
 func enableUser(c *gin.Context) {
 	var searchByIdQuery models.SearchByIdQuery

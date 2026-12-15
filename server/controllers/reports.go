@@ -11,7 +11,7 @@ import (
 )
 
 func RegisterReportsController(router *gin.RouterGroup) {
-	router.GET("/vehicles/:id/mileage", getMileageForVehicle)
+	router.GET("/vehicles/:id/mileage", requireVehicleAccess(false), getMileageForVehicle)
 }
 
 func getMileageForVehicle(c *gin.Context) {

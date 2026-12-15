@@ -2,6 +2,7 @@
 import { mapGetters } from 'vuex'
 import { parseAndFormatDateTime } from '@utils/format-date'
 import store from '@state/store'
+import AttachmentImage from '@components/attachmentImage.vue'
 
 export default {
   model: {
@@ -49,12 +50,7 @@ export default {
       if (!this.quickEntry) return
       const h = this.$createElement
       const vnode = h('p', { class: 'image' }, [
-        h('img', {
-          attrs: {
-            src: `/api/attachments/${this.quickEntry.attachmentId}/file?access_token=${this.user.token}`,
-            alt: this.$t('entry.receipt'),
-          },
-        }),
+        h(AttachmentImage, { props: { attachmentId: this.quickEntry.attachmentId, alt: this.$t('entry.receipt') } }),
       ])
       this.$buefy.modal.open({ content: [vnode] })
     },

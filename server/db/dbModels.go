@@ -45,17 +45,23 @@ func (v *User) DistanceUnitDetail() EnumDetail {
 }
 
 func (u *User) SetPassword(password string) error {
-	if len(password) == 0 {
-		return errors.New("password should not be empty")
+	if len(password) == 0 || len([]byte(password)) > 72 {
+		return errors.New("password must be between 1 and 72 UTF-8 bytes")
 	}
 	bytePassword := []byte(password)
 	// Make sure the second param `bcrypt generator cost` between [4, 32)
-	passwordHash, _ := bcrypt.GenerateFromPassword(bytePassword, bcrypt.DefaultCost)
+	passwordHash, err := bcrypt.GenerateFromPassword(bytePassword, bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
 	u.Password = string(passwordHash)
 	return nil
 }
 
 func (u *User) CheckPassword(password string) error {
+	if len(password) == 0 || len([]byte(password)) > 72 {
+		return errors.New("invalid password length")
+	}
 	bytePassword := []byte(password)
 	byteHashedPassword := []byte(u.Password)
 	return bcrypt.CompareHashAndPassword(byteHashedPassword, bytePassword)

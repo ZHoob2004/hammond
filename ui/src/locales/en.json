@@ -35,6 +35,9 @@
         "offerfuel": "Correct historical fuel units for this change",
         "offerodometer": "Correct historical odometer units for this change"
     },
+    "attachment": {
+        "previewUnavailable": "Attachment preview unavailable."
+    },
     "economy": {
         "average": "Average fuel economy",
         "intervals": "{count} complete full-to-full interval(s)",
@@ -265,8 +268,8 @@
         "freshinstall": "Fresh Install",
         "freshinstalldesc": "If you want a fresh install of Hammond, press the following button.",
         "clarkson": {
-            "desc": "<p>You need to make sure that this deployment of Hammond can access the MySQL database used by Clarkson.</p><p>If that is not directly possible, you can make a copy of that database somewhere accessible from this instance.</p><p>Once that is done, enter the connection string to the MySQL instance in the following format.</p><p>All the users imported from Clarkson will have their username as their email in Clarkson database and pasword set to<span class='' style='font-weight:bold'>hammond</span></p><code>user:pass@tcp(127.0.0.1:3306)/dbname?charset=utf8mb4&parseTime=True&loc=Local</code><br/><br/>",
-            "success": "We have successfully migrated the data from Clarkson. You will be redirected to the login screen shortly where you can login using your existing email and password : hammond"
+            "desc": "<p>Clarkson migration must be explicitly enabled by the deployment operator, with the exact MySQL connection string configured on the server. Only compatible bcrypt password hashes can be imported; users retain their existing passwords.</p><code>user:pass@tcp(127.0.0.1:3306)/dbname?charset=utf8mb4&amp;parseTime=True&amp;loc=Local</code>",
+            "success": "Clarkson migration succeeded. Sign in using your existing email and password."
         },
         "fresh": {
             "setupadminuser": "Setup Admin Users",

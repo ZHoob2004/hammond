@@ -13,6 +13,7 @@ export const mutations = {
   },
   CACHE_MY_USER(state, newUser) {
     state.me = newUser
+    if (!newUser) state.cached = []
   },
 }
 
@@ -68,7 +69,9 @@ export const actions = {
 // switched. The email is stable across token refreshes.
 function loadMyAccount({ commit, rootState }) {
   const email = rootState?.auth?.currentUser?.email
-  const sameAccount = () => !rootState || rootState.auth?.currentUser?.email === email
+  const session = rootState?.auth?.currentUser?.refreshToken
+  const sameAccount = () => !rootState || (rootState.auth?.currentUser?.email === email &&
+    rootState.auth?.currentUser?.refreshToken === session)
   if (rootState && !email) return Promise.resolve(null)
   return axios.get('/api/me').then(response => {
     if (!sameAccount()) return null

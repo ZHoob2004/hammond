@@ -23,7 +23,7 @@ func TestVehicleDetailOwnership(t *testing.T) {
 	assertOwner(admin, miles, true)
 	assertOwner(driver, miles, false)
 	assertOwner(driver, km, true)
-	assertOwner(admin, km, false) // admin status alone does not grant ownership
+	h.request(t, "GET", "/vehicles/"+km, admin, nil, 403) // admin status alone does not grant access
 	h.request(t, "GET", "/vehicles/"+miles, "", nil, 401)
 
 	// Ownership is computed on every detail request rather than cached.
@@ -38,5 +38,5 @@ func TestVehicleDetailOwnership(t *testing.T) {
 		Update("deleted_at", time.Now()).Error; err != nil {
 		t.Fatal(err)
 	}
-	assertOwner(driver, miles, false)
+	h.request(t, "GET", "/vehicles/"+miles, driver, nil, 403)
 }

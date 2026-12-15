@@ -26,7 +26,7 @@ func RegisterAnonMasterConroller(router *gin.RouterGroup) {
 func RegisterMastersController(router *gin.RouterGroup) {
 
 	router.GET("/settings", getSettings)
-	router.POST("/settings", udpateSettings)
+	router.POST("/settings", ShouldBeAdmin(), udpateSettings)
 	router.POST("/me/settings", udpateMySettings)
 
 }
@@ -38,6 +38,10 @@ func getSettings(c *gin.Context) {
 func udpateSettings(c *gin.Context) {
 	var model models.UpdateSettingModel
 	if err := c.ShouldBind(&model); err == nil {
+		if model.DistanceUnit == nil {
+			c.JSON(http.StatusUnprocessableEntity, common.NewError("udpateSettings", errors.New("distanceUnit is required")))
+			return
+		}
 		err := service.UpdateSettings(model.Currency, *model.DistanceUnit)
 		if err != nil {
 			c.JSON(http.StatusUnprocessableEntity, common.NewError("udpateSettings", err))

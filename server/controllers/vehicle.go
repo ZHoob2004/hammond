@@ -13,38 +13,38 @@ import (
 
 func RegisterVehicleController(router *gin.RouterGroup) {
 	router.POST("/vehicles", createVehicle)
-	router.GET("/vehicles", getAllVehicles)
-	router.GET("/vehicles/:id", getVehicleById)
+	router.GET("/vehicles", getMyVehicles)
+	router.GET("/vehicles/:id", requireVehicleAccess(false), getVehicleById)
 	router.POST("/vehicles/:id/bulk-units/preview", previewBulkUnits)
 	router.POST("/vehicles/:id/bulk-units/apply", applyBulkUnits)
-	router.PUT("/vehicles/:id", updateVehicle)
-	router.DELETE("/vehicles/:id", deleteVehicle)
-	router.GET("/vehicles/:id/stats", getVehicleStats)
+	router.PUT("/vehicles/:id", requireVehicleAccess(true), updateVehicle)
+	router.DELETE("/vehicles/:id", requireVehicleAccess(true), deleteVehicle)
+	router.GET("/vehicles/:id/stats", requireVehicleAccess(false), getVehicleStats)
 	router.GET("/vehicles/:id/fuel-economy", getFuelEconomyTotals)
 	router.POST("/vehicles/:id/fuel-economy/preview", previewFuelEconomy)
-	router.GET("/vehicles/:id/users", getVehicleUsers)
-	router.POST("/vehicles/:id/users/:subId", shareVehicle)
-	router.DELETE("/vehicles/:id/users/:subId", unshareVehicle)
-	router.POST("/vehicles/:id/users/:subId/transfer", transferVehicle)
+	router.GET("/vehicles/:id/users", requireVehicleAccess(false), getVehicleUsers)
+	router.POST("/vehicles/:id/users/:subId", requireVehicleAccess(true), shareVehicle)
+	router.DELETE("/vehicles/:id/users/:subId", requireVehicleAccess(true), unshareVehicle)
+	router.POST("/vehicles/:id/users/:subId/transfer", requireVehicleAccess(true), transferVehicle)
 
 	router.GET("/me/vehicles", getMyVehicles)
 	router.GET("/me/stats", getMystats)
 
-	router.GET("/vehicles/:id/fillups", getFillupsByVehicleId)
-	router.GET("/vehicles/:id/fuelSubTypes", getFuelSubTypesByVehicleId)
-	router.POST("/vehicles/:id/fillups", createFillup)
-	router.GET("/vehicles/:id/fillups/:subId", getFillupById)
-	router.PUT("/vehicles/:id/fillups/:subId", updateFillup)
-	router.DELETE("/vehicles/:id/fillups/:subId", deleteFillup)
+	router.GET("/vehicles/:id/fillups", requireVehicleAccess(false), getFillupsByVehicleId)
+	router.GET("/vehicles/:id/fuelSubTypes", requireVehicleAccess(false), getFuelSubTypesByVehicleId)
+	router.POST("/vehicles/:id/fillups", requireVehicleAccess(false), createFillup)
+	router.GET("/vehicles/:id/fillups/:subId", requireVehicleAccess(false), requireVehicleTransaction("fillups"), getFillupById)
+	router.PUT("/vehicles/:id/fillups/:subId", requireVehicleAccess(false), requireVehicleTransaction("fillups"), updateFillup)
+	router.DELETE("/vehicles/:id/fillups/:subId", requireVehicleAccess(false), requireVehicleTransaction("fillups"), deleteFillup)
 
-	router.GET("/vehicles/:id/expenses", getExpensesByVehicleId)
-	router.POST("/vehicles/:id/expenses", createExpense)
-	router.GET("/vehicles/:id/expenses/:subId", getExpenseById)
-	router.PUT("/vehicles/:id/expenses/:subId", updateExpense)
-	router.DELETE("/vehicles/:id/expenses/:subId", deleteExpense)
+	router.GET("/vehicles/:id/expenses", requireVehicleAccess(false), getExpensesByVehicleId)
+	router.POST("/vehicles/:id/expenses", requireVehicleAccess(false), createExpense)
+	router.GET("/vehicles/:id/expenses/:subId", requireVehicleAccess(false), requireVehicleTransaction("expenses"), getExpenseById)
+	router.PUT("/vehicles/:id/expenses/:subId", requireVehicleAccess(false), requireVehicleTransaction("expenses"), updateExpense)
+	router.DELETE("/vehicles/:id/expenses/:subId", requireVehicleAccess(false), requireVehicleTransaction("expenses"), deleteExpense)
 
-	router.POST("/vehicles/:id/attachments", createVehicleAttachment)
-	router.GET("/vehicles/:id/attachments", getVehicleAttachments)
+	router.POST("/vehicles/:id/attachments", requireVehicleAccess(false), createVehicleAttachment)
+	router.GET("/vehicles/:id/attachments", requireVehicleAccess(false), getVehicleAttachments)
 }
 
 func createVehicle(c *gin.Context) {
@@ -79,7 +79,7 @@ func updateVehicle(c *gin.Context) {
 	var updateVehicleModel models.UpdateVehicleRequest
 	if err := c.ShouldBindUri(&searchByIdQuery); err == nil {
 		if err := c.ShouldBind(&updateVehicleModel); err == nil {
-			err := service.UpdateVehicle(searchByIdQuery.Id, updateVehicleModel)
+			err := service.UpdateVehicle(searchByIdQuery.Id, c.GetString("userId"), updateVehicleModel)
 			if err != nil {
 				c.JSON(http.StatusUnprocessableEntity, common.NewError("getVehicleById", err))
 				return
@@ -91,15 +91,6 @@ func updateVehicle(c *gin.Context) {
 	} else {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
 	}
-}
-func getAllVehicles(c *gin.Context) {
-	vehicles, err := service.GetAllVehicles()
-	if err != nil {
-		c.JSON(http.StatusUnprocessableEntity, common.NewError("getVehicleById", err))
-		return
-	}
-	c.JSON(200, vehicles)
-
 }
 func getMyVehicles(c *gin.Context) {
 	vehicles, err := service.GetUserVehicles(c.MustGet("userId").(string))
@@ -170,6 +161,9 @@ func createFillup(c *gin.Context) {
 			c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
 			return
 		}
+		if !checkTransactionAuthor(c, request.VehicleID, request.UserID, "") {
+			return
+		}
 		fillup, err := service.CreateFillup(request)
 		if err != nil {
 			c.JSON(http.StatusUnprocessableEntity, common.NewError("createFillup", err))
@@ -190,6 +184,9 @@ func createExpense(c *gin.Context) {
 			c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
 			return
 		}
+		if !checkTransactionAuthor(c, request.VehicleID, request.UserID, "") {
+			return
+		}
 		expense, err := service.CreateExpense(request)
 		if err != nil {
 			c.JSON(http.StatusUnprocessableEntity, common.NewError("createExpense", err))
@@ -206,7 +203,15 @@ func updateExpense(c *gin.Context) {
 	var updateExpenseModel models.UpdateExpenseRequest
 	if err := c.ShouldBindUri(&searchByIdQuery); err == nil {
 		if err := c.ShouldBind(&updateExpenseModel); err == nil {
-			err := service.UpdateExpense(searchByIdQuery.SubId, updateExpenseModel)
+			original, err := service.GetExpenseById(searchByIdQuery.SubId)
+			if err != nil {
+				c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "transaction not found"})
+				return
+			}
+			if !checkTransactionAuthor(c, updateExpenseModel.VehicleID, updateExpenseModel.UserID, original.UserID) {
+				return
+			}
+			err = service.UpdateExpense(searchByIdQuery.SubId, updateExpenseModel)
 			if err != nil {
 				c.JSON(http.StatusUnprocessableEntity, common.NewError("getExpenseById", err))
 				return
@@ -224,7 +229,15 @@ func updateFillup(c *gin.Context) {
 	var updateFillupModel models.UpdateFillupRequest
 	if err := c.ShouldBindUri(&searchByIdQuery); err == nil {
 		if err := c.ShouldBind(&updateFillupModel); err == nil {
-			err := service.UpdateFillup(searchByIdQuery.SubId, updateFillupModel)
+			original, err := service.GetFillupById(searchByIdQuery.SubId)
+			if err != nil {
+				c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "transaction not found"})
+				return
+			}
+			if !checkTransactionAuthor(c, updateFillupModel.VehicleID, updateFillupModel.UserID, original.UserID) {
+				return
+			}
+			err = service.UpdateFillup(searchByIdQuery.SubId, updateFillupModel)
 			if err != nil {
 				c.JSON(http.StatusUnprocessableEntity, common.NewError("getFillupById", err))
 				return
@@ -367,10 +380,17 @@ func getVehicleUsers(c *gin.Context) {
 			return
 		}
 		data, err := service.GetVehicleUsers(vehicle.ID)
+		if err != nil {
+			c.JSON(http.StatusUnprocessableEntity, common.NewError("getVehicleUsers", err))
+			return
+		}
 
-		var model []models.UserVehicleSimpleModel
+		model := make([]models.UserVehicleSimpleModel, 0)
 
 		for _, item := range *data {
+			if item.User.ID == "" {
+				continue
+			}
 			model = append(model, models.UserVehicleSimpleModel{
 				ID:        item.ID,
 				UserID:    item.UserID,
@@ -405,7 +425,7 @@ func deleteVehicle(c *gin.Context) {
 			c.JSON(http.StatusUnprocessableEntity, common.NewError("shareVehicle", errors.New("you are not allowed to delete this vehicle")))
 			return
 		}
-		err = service.DeleteVehicle(searchByIdQuery.Id)
+		err = service.DeleteVehicle(searchByIdQuery.Id, c.GetString("userId"))
 		if err != nil {
 			c.JSON(http.StatusUnprocessableEntity, common.NewError("shareVehicle", err))
 			return
@@ -421,7 +441,7 @@ func shareVehicle(c *gin.Context) {
 
 	if err := c.ShouldBindUri(&searchByIdQuery); err == nil {
 
-		err := service.ShareVehicle(searchByIdQuery.Id, searchByIdQuery.SubId)
+		err := service.ShareVehicle(searchByIdQuery.Id, c.GetString("userId"), searchByIdQuery.SubId)
 		if err != nil {
 			c.JSON(http.StatusUnprocessableEntity, common.NewError("shareVehicle", err))
 			return
@@ -453,7 +473,7 @@ func unshareVehicle(c *gin.Context) {
 
 	if err := c.ShouldBindUri(&searchByIdQuery); err == nil {
 
-		err := service.UnshareVehicle(searchByIdQuery.Id, searchByIdQuery.SubId)
+		err := service.UnshareVehicle(searchByIdQuery.Id, c.GetString("userId"), searchByIdQuery.SubId)
 		if err != nil {
 			c.JSON(http.StatusUnprocessableEntity, common.NewError("shareVehicle", err))
 			return

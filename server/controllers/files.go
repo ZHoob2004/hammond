@@ -2,6 +2,9 @@ package controllers
 
 import (
 	"io/ioutil"
+	"mime"
+	"path/filepath"
+	"strings"
 	"net/http"
 	"os"
 
@@ -16,13 +19,13 @@ import (
 func RegisterFilesController(router *gin.RouterGroup) {
 	router.POST("/upload", uploadFile)
 	router.POST("/quickEntries", createQuickEntry)
-	router.GET("/quickEntries", getAllQuickEntries)
+	router.GET("/quickEntries", getMyQuickEntries)
 	router.GET("/me/quickEntries", getMyQuickEntries)
-	router.GET("/quickEntries/:id", getQuickEntryById)
-	router.POST("/quickEntries/:id/process", setQuickEntryAsProcessed)
-	router.DELETE("/quickEntries/:id", deleteQuickEntryById)
+	router.GET("/quickEntries/:id", requireQuickEntryOwner(), getQuickEntryById)
+	router.POST("/quickEntries/:id/process", requireQuickEntryOwner(), setQuickEntryAsProcessed)
+	router.DELETE("/quickEntries/:id", requireQuickEntryOwner(), deleteQuickEntryById)
 
-	router.GET("/attachments/:id/file", getAttachmentFile)
+	router.GET("/attachments/:id/file", requireAttachmentAccess(), getAttachmentFile)
 }
 
 func createQuickEntry(c *gin.Context) {
@@ -48,14 +51,6 @@ func createQuickEntry(c *gin.Context) {
 	c.JSON(http.StatusCreated, quickEntry)
 }
 
-func getAllQuickEntries(c *gin.Context) {
-	quickEntries, err := service.GetAllQuickEntries("")
-	if err != nil {
-		c.JSON(http.StatusUnprocessableEntity, common.NewError("getAllQuickEntries", err))
-		return
-	}
-	c.JSON(http.StatusOK, quickEntries)
-}
 func getMyQuickEntries(c *gin.Context) {
 	quickEntries, err := service.GetQuickEntriesForUser(c.MustGet("userId").(string), "")
 	if err != nil {
@@ -118,21 +113,46 @@ func uploadFile(c *gin.Context) {
 	}
 }
 func getAttachmentFile(c *gin.Context) {
-	var searchByIdQuery models.SearchByIdQuery
-
-	if c.ShouldBindUri(&searchByIdQuery) == nil {
-
-		attachment, err := db.GetAttachmentById(searchByIdQuery.Id)
-		if err == nil {
-			if _, err = os.Stat(attachment.Path); os.IsNotExist(err) {
-				c.Status(404)
-			} else {
-				c.File(attachment.Path)
-			}
-		}
-	} else {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request"})
+	attachment, err := db.GetAttachmentById(c.Param("id"))
+	if err != nil {
+		c.Status(http.StatusNotFound)
+		return
 	}
+	file, err := os.Open(attachment.Path)
+	if err != nil {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	// Determine inline eligibility from bytes, not the uploader's
+	// content type or filename. Never execute uploaded HTML or SVG.
+	var sample [512]byte
+	n, _ := file.Read(sample[:])
+	if _, err := file.Seek(0, 0); err != nil {
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+	contentType := http.DetectContentType(sample[:n])
+	disposition := "attachment"
+	switch contentType {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		disposition = "inline"
+	default:
+		contentType = "application/octet-stream"
+	}
+	name := filepath.Base(strings.ReplaceAll(attachment.OriginalName, "\\", "/"))
+	c.Header("Content-Type", contentType)
+	c.Header("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Security-Policy", "sandbox; default-src 'none'")
+	c.Header("Referrer-Policy", "no-referrer")
+	c.Header("Cache-Control", "private, no-store")
+	http.ServeContent(c.Writer, c.Request, name, info.ModTime(), file)
 }
 
 func getFileBytes(c *gin.Context, fileVariable string) ([]byte, error) {
@@ -143,7 +163,11 @@ func getFileBytes(c *gin.Context, fileVariable string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	openedFile, _ := formFile.Open()
+	openedFile, err := formFile.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer openedFile.Close()
 	return ioutil.ReadAll(openedFile)
 }
 

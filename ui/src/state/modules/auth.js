@@ -42,17 +42,23 @@ export const actions = {
     return axios.post('/api/login', { email: username, password }).then((response) => {
       const user = response.data
       // Preferences are account-specific; never carry the previous account's cache into login.
-      commit('users/CACHE_MY_USER', null, { root: true })
+      clearAccountCaches(commit)
       commit('SET_CURRENT_USER', user)
       dispatch('vehicles/fetchMasters', null, { root: true })
+      dispatch('vehicles/fetchQuickEntries', { force: true }, { root: true })
       return user
     })
   },
 
-  // Logs out the current user.
-  logOut({ commit }) {
+  // Clear the browser immediately and revoke the server-side session.
+  logOut({ commit, state }) {
+    const refreshToken = state?.currentUser?.refreshToken
     commit('SET_CURRENT_USER', null)
-    commit('users/CACHE_MY_USER', null, { root: true })
+    clearAccountCaches(commit)
+    if (!refreshToken) return Promise.resolve()
+    return axios.post('/api/logout', { refreshToken }).catch(() => {
+      // Local logout must still work if the server is unreachable.
+    })
   },
 
   // Validates the current user's token and refreshes it
@@ -60,16 +66,21 @@ export const actions = {
   validate({ commit, state }) {
     if (!state.currentUser) return Promise.resolve(null)
 
+    const refreshToken = state.currentUser.refreshToken
+    const sameSession = () => state.currentUser?.refreshToken === refreshToken
     return axios
-      .post('/api/refresh', { refreshToken: state.currentUser.refreshToken })
+      .post('/api/refresh', { refreshToken })
       .then((response) => {
+        if (!sameSession()) return null
         const user = response.data
         commit('SET_CURRENT_USER', user)
         return user
       })
-      .catch((ex) => {
+      .catch(() => {
+        if (!sameSession()) return null
         commit('SET_CURRENT_USER', null)
-        commit('users/CACHE_MY_USER', null, { root: true })
+        clearAccountCaches(commit)
+        return null
       })
   },
 
@@ -86,8 +97,17 @@ export const actions = {
 // Private helpers
 // ===
 
+function clearAccountCaches(commit) {
+  commit('users/CACHE_MY_USER', null, { root: true })
+  commit('vehicles/CLEAR_ACCOUNT_CACHE', null, { root: true })
+}
+
 function getSavedState(key) {
-  return JSON.parse(window.localStorage.getItem(key))
+  try {
+    return JSON.parse(window.localStorage.getItem(key))
+  } catch (_) {
+    return null
+  }
 }
 
 function saveState(key, state) {

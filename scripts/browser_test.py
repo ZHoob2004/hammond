@@ -549,7 +549,9 @@ class BrowserRegression(unittest.TestCase):
         self.assertEqual(uploaded.status, 201, uploaded.text())
         receipt = uploaded.json()
         self.page.goto("/quickEntries")
-        add = self.page.locator(".card").filter(has=self.page.locator(f'img[src*="{receipt["attachmentId"]}"]')).get_by_role("link", name="Add Fillup", exact=True)
+        preview = self.page.locator(f'[data-attachment-id="{receipt["attachmentId"]}"]')
+        expect(preview.locator("img")).to_have_attribute("src", re.compile(r"^blob:"))
+        add = self.page.locator(".card").filter(has=preview).get_by_role("link", name="Add Fillup", exact=True)
         expect(add).to_be_visible()
         self.assert_no_page_overflow()
         add.click()
@@ -744,6 +746,25 @@ class BrowserRegression(unittest.TestCase):
         finally:
             self.page.request.post("/api/me/settings", headers=headers, data=settings)
 
+
+    def test_13_revoked_browser_session_and_no_query_tokens(self):
+        self.login()
+        session = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser'))")
+        headers = {"Authorization": session["token"]}
+        self.assertTrue(session["token"].startswith("ha_"))
+        self.assertTrue(session["refreshToken"].startswith("hr_"))
+        self.assertEqual(self.page.request.get("/api/me", headers={"Authorization": session["refreshToken"]}).status, 401)
+        self.assertEqual(self.page.request.get("/api/me?access_token=" + session["token"]).status, 401)
+        self.assertEqual(self.page.request.get("/api/assets/missing.txt").status, 404)
+        self.page.goto("/quickEntries")
+        for image in self.page.locator(".attachment-image img").all():
+            expect(image).to_have_attribute("src", re.compile(r"^blob:"))
+        with self.page.expect_response(lambda r: r.url.endswith("/api/logout") and r.status == 204):
+            self.page.get_by_text("Log out", exact=True).click()
+        expect(self.page.locator('input[name="username"]')).to_be_visible()
+        self.assertIsNone(self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser'))"))
+        self.assertEqual(self.page.request.get("/api/me", headers=headers).status, 401)
+        self.assertEqual(self.page.request.post("/api/refresh", data={"refreshToken": session["refreshToken"]}).status, 401)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

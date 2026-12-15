@@ -259,14 +259,7 @@ export default {
       const formData = new FormData()
       formData.append('file', this.file, this.file.name)
       formData.append('title', this.title)
-      // const config = { headers: { 'Content-Type': 'multipart/form-data; boundary=' + formData._boundary } }
-      fetch(`/api/vehicles/${this.vehicle.id}/attachments`, {
-        method: 'POST',
-        body: formData,
-        headers: {
-          Authorization: this.currentUser.token,
-        },
-      })
+      axios.post(`/api/vehicles/${this.vehicle.id}/attachments`, formData)
         .then((data) => {
           this.$buefy.toast.open({
             message: 'File uploaded Successfully',
@@ -288,6 +281,21 @@ export default {
         .finally(() => {
           this.tryingToUpload = false
         })
+    },
+    async downloadAttachment(attachment) {
+      try {
+        const { data } = await axios.get('/api/attachments/' + encodeURIComponent(attachment.id) + '/file', { responseType: 'blob' })
+        const url = URL.createObjectURL(data)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = attachment.originalName
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+      } catch (error) {
+        this.$buefy.toast.open({ message: error.message, type: 'is-danger', duration: 5000 })
+      }
     },
     formatDate(date) {
       return parseAndFormatDateTime(date)
@@ -559,7 +567,7 @@ export default {
           {{ `${props.row.originalName}` }}
         </b-table-column>
         <b-table-column v-slot="props" field="id" :label="$t('download')" :td-attrs="columnTdAttrs">
-          <b-button tag="a" :href="`/api/attachments/${props.row.id}/file?access_token=${currentUser.token}`" :download="props.row.originalName">
+          <b-button :aria-label="$t('download')" @click="downloadAttachment(props.row)">
             <b-icon type="is-primary" icon="download"></b-icon>
           </b-button>
         </b-table-column>

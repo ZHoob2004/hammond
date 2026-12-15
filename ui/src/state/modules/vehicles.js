@@ -23,6 +23,11 @@ export const getters = {
 }
 
 export const mutations = {
+  CLEAR_ACCOUNT_CACHE(state) {
+    state.vehicles = []
+    state.quickEntries = []
+    state.vehicleStats = new Map()
+  },
   CACHE_VEHICLE(state, newVehicles) {
     state.vehicles = newVehicles
   },
@@ -71,8 +76,10 @@ export const actions = {
     })
   },
   fetchVehicles({ commit, state, rootState }) {
+    const session = rootState?.auth?.currentUser?.refreshToken
     return axios.get('/api/me/vehicles').then((response) => {
-      const data = response.data
+      if (rootState?.auth && rootState.auth.currentUser?.refreshToken !== session) return []
+      const data = response.data || []
       commit('CACHE_VEHICLE', data)
       return data
     })
@@ -81,8 +88,10 @@ export const actions = {
     if (state.quickEntries && !force) {
       return Promise.resolve(state.quickEntries)
     }
+    const session = rootState?.auth?.currentUser?.refreshToken
     return axios.get('/api/me/quickEntries').then((response) => {
-      const data = response.data
+      if (rootState?.auth && rootState.auth.currentUser?.refreshToken !== session) return []
+      const data = response.data || []
       commit('CACHE_QUICK_ENTRIES', data)
       return data
     })
@@ -144,15 +153,11 @@ export const actions = {
     })
   },
   fetchStatsByVehicleId({ commit, state, rootState }, { vehicleId, force }) {
-    if (state.vehicleStats.has(vehicleId) && !force) {
-      return Promise.resolve(state.vehicleStats.get(vehicleId))
-    }
+    // Do not serve cached private statistics after membership changes.
+    const session = rootState?.auth?.currentUser?.refreshToken
     return axios.get(`/api/vehicles/${vehicleId}/stats`).then((response) => {
-      const data = response.data
-      data.vehicleId = vehicleId
-      commit('CACHE_VEHICLE_STATS', data)
-
-      return data
+      if (rootState?.auth && rootState.auth.currentUser?.refreshToken !== session) return []
+      return response.data || []
     })
   },
   setQuickEntryAsProcessed({ commit, state, rootState, dispatch }, { id }) {

@@ -11,6 +11,9 @@ func CanInitializeSystem() (bool, error) {
 }
 
 func UpdateSettings(currency string, distanceUnit db.DistanceUnit) error {
+	if !validDistanceUnit(distanceUnit) || currency == "" {
+		return fmt.Errorf("currency and valid distance unit required")
+	}
 	setting := db.GetOrCreateSetting()
 	setting.Currency = currency
 	setting.DistanceUnit = distanceUnit
@@ -20,18 +23,21 @@ func UpdateUserSettings(userId, currency string, distanceUnit db.DistanceUnit, d
 	if fuelEconomyFormat != nil && !db.ValidFuelEconomyFormat(*fuelEconomyFormat) {
 		return fmt.Errorf("unsupported fuel economy format: %q", *fuelEconomyFormat)
 	}
-	user, err := db.GetUserById(userId)
-	if err != nil {
-		return err
+	if !validDistanceUnit(distanceUnit) || currency == "" {
+		return fmt.Errorf("currency and valid distance unit required")
 	}
-
-	user.Currency = currency
-	user.DistanceUnit = distanceUnit
-	user.DateFormat = dateFormat
+	fields := map[string]interface{}{"currency": currency, "distance_unit": distanceUnit, "date_format": dateFormat}
 	if fuelEconomyFormat != nil {
-		user.FuelEconomyFormat = *fuelEconomyFormat
+		fields["fuel_economy_format"] = *fuelEconomyFormat
 	}
-	return db.UpdateUser(user)
+	result := db.DB.Model(&db.User{}).Where("id = ? AND deleted_at IS NULL AND COALESCE(is_disabled, 0) = 0", userId).Updates(fields)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrInvalidSession
+	}
+	return nil
 }
 
 func GetSettings() *db.Setting {
