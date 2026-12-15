@@ -242,7 +242,7 @@ export default {
         </p>
       </b-field>
       <b-field :label="$t('expensetype') + `*`">
-        <b-input v-model="expenseModel.expenseType" expanded required></b-input>
+        <b-input v-model="expenseModel.expenseType" :aria-label="$t('expensetype')" expanded required></b-input>
       </b-field>
 
       <b-field :label="$t('totalamountpaid')" class="entry-addons">
