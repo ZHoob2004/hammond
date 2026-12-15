@@ -76,7 +76,7 @@ export default {
       return this.getStartDate()
     },
     averageFuelEconomy() {
-      return formatFuelEconomy(this.economyTotals, this.mileageOption)
+      return formatFuelEconomy(this.economyTotals, this.me?.fuelEconomyFormat)
     },
     summaryObject() {
       if (this.stats == null) {
@@ -114,6 +114,13 @@ export default {
               0: this.formatCurrency(x.avgFuelPrice, x.currency),
               1: this.$t('unit.short.' + this.vehicle.fuelUnitDetail.key),
             }),
+          },
+          {
+            label: this.$t('economy.average'),
+            value: this.averageFuelEconomy,
+            testId: 'average-fuel-economy',
+            description: this.$t('alltime') + (this.economyTotals && this.economyTotals.intervals
+              ? ' · ' + this.$t('economy.intervals', { count: this.economyTotals.intervals }) : ''),
           },
         ]
       })
@@ -372,16 +379,13 @@ export default {
         ></b-button>
       </div>
     </div>
-    <div class="box has-text-centered" data-testid="average-fuel-economy">
-      <p class="heading">{{ $t('economy.average') }} ({{ $t('alltime') }})</p>
-      <p class="title is-4 mb-1" data-testid="average-fuel-economy-value">{{ averageFuelEconomy }}</p>
-      <p v-if="economyTotals && economyTotals.intervals" class="help">{{ $t('economy.intervals', { count: economyTotals.intervals }) }}</p>
-    </div>
-    <div v-for="(currencyLevel, index) in summaryObject" :key="index" class="level box mobile-summary">
-      <div v-for="item in currencyLevel" :key="item.label" class="level-item has-text-centered">
+    <div v-for="(currencyLevel, index) in summaryObject" :key="index" class="level box mobile-summary vehicle-summary-grid">
+      <div v-for="item in currencyLevel" :key="item.label" class="level-item has-text-centered"
+        :data-testid="item.testId" :title="item.description">
         <div>
           <p class="heading">{{ item.label }}</p>
-          <p class="title is-4">{{ item.value }}</p>
+          <p class="title is-4" :data-testid="item.testId ? item.testId + '-value' : null"
+            :aria-label="item.description ? item.value + ' (' + item.description + ')' : null">{{ item.value }}</p>
         </div>
       </div>
     </div>
@@ -597,6 +601,33 @@ export default {
 </template>
 
 <style>
+/* Match the eight statistics to complete rows at each viewport width. */
+.vehicle-summary-grid.level {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.vehicle-summary-grid.level .level-item {
+  min-width: 0;
+  margin: 0;
+}
+.vehicle-summary-grid .level-item > div {
+  min-width: 0;
+  max-width: 100%;
+}
+.vehicle-summary-grid .heading {
+  overflow-wrap: anywhere;
+}
+@media screen and (max-width: 768px) {
+  .vehicle-summary-grid.level {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media screen and (min-width: 1408px) {
+  .vehicle-summary-grid.level {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
 .mileage-statistics {
   min-width: 0;
 }

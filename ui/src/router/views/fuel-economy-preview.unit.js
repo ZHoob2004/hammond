@@ -50,12 +50,40 @@ it('debounces rapid changes and renders the latest valid response', async () => 
   }
 })
 
-it('uses the same totals for vehicle summary and reacts to display format changes', async () => {
-  const vm = { economySerial: 0, vehicle: { id: 'one' }, economyTotals: null, mileageOption: 'mpg' }
+it('uses the saved default format rather than the temporary chart override', async () => {
+  const vm = { economySerial: 0, vehicle: { id: 'one' }, economyTotals: null, me: { fuelEconomyFormat: 'mpg' }, mileageOption: 'mpg' }
   axios.get.mockResolvedValueOnce({ data: totals })
   await Vehicle.methods.fetchFuelEconomy.call(vm)
   expect(axios.get).toHaveBeenCalledWith('/api/vehicles/one/fuel-economy')
   expect(Vehicle.computed.averageFuelEconomy.call(vm)).toBe('30.0 MPG (US)')
   vm.mileageOption = 'litre_100km'
+  expect(Vehicle.computed.averageFuelEconomy.call(vm)).toBe('30.0 MPG (US)')
+  vm.me.fuelEconomyFormat = 'litre_100km'
   expect(Vehicle.computed.averageFuelEconomy.call(vm)).toBe('7.8 L/100 km')
+})
+
+it('places vehicle-wide average economy in the eighth statistics cell for each currency', () => {
+  const vm = {
+    stats: [
+      { currency: 'USD', fuelAveragesAvailable: true, avgFuelQty: 10 },
+      { currency: 'CAD', fuelAveragesAvailable: false },
+    ],
+    vehicle: { fuelUnitDetail: { key: 'us_gallon' } },
+    economyTotals: totals,
+    averageFuelEconomy: '30.0 MPG (US)',
+    formatCurrency: jest.fn((value, code) => code + ' ' + value),
+    $t: key => key,
+  }
+  const summary = Vehicle.computed.summaryObject.call(vm)
+  expect(summary).toHaveLength(2)
+  for (const group of summary) {
+    expect(group).toHaveLength(8)
+    expect(group.slice(4).map(item => item.label)).toEqual([
+      'avgfillupexpense', 'avgfillupqty', 'avgfuelcost', 'economy.average',
+    ])
+    expect(group[7]).toMatchObject({ value: '30.0 MPG (US)', testId: 'average-fuel-economy' })
+  }
+  vm.economyTotals = null
+  vm.averageFuelEconomy = '—'
+  expect(Vehicle.computed.summaryObject.call(vm)[0][7].value).toBe('—')
 })
