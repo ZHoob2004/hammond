@@ -566,7 +566,7 @@ class BrowserRegression(unittest.TestCase):
         expect(odo).to_have_attribute("step", "1")
         for control in [qty, price, total]:
             expect(control).to_have_attribute("inputmode", "decimal")
-            expect(control).to_have_attribute("required", "")
+            self.assertTrue(control.evaluate("el => el.required"))
             self.assertGreaterEqual(control.bounding_box()["height"], 44)
         unit = self.page.locator('select:has(option:text-is("Mi"))')
         expect(unit).to_have_value("1")
