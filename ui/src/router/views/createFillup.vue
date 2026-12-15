@@ -1,6 +1,7 @@
 <script>
 import { latestOdometer, refreshLatestOdometer, changeEntryDistanceUnit } from '@utils/latest-odometer'
 import { vehicleDistanceUnit } from '@utils/distance-unit'
+import { fuelEconomyDraft, formatFuelEconomy } from '@utils/fuel-economy'
 import Layout from '@layouts/main.vue'
 import DecimalEntry from '@components/decimalEntry.vue'
 import QuickEntryDisplay from '@components/quickEntryDisplay.vue'
@@ -42,6 +43,10 @@ export default {
       fillupModel: { ...this.fillup },
       processQuickEntry: false,
       odometerSuggestion: null,
+      economyPreview: null,
+      economyPreviewSerial: 0,
+      economyPreviewTimer: null,
+      economyPreviewPending: false,
     }
   },
 
@@ -73,6 +78,12 @@ export default {
       return vehicles.some(vehicle => vehicle.id === this.selectedVehicle.id)
         ? vehicles : [this.selectedVehicle, ...vehicles]
     },
+    economyRequest() {
+      return fuelEconomyDraft(this.selectedVehicle.id, this.fillupModel, this.fillup.id || '')
+    },
+    estimatedFuelEconomy() {
+      return formatFuelEconomy(this.economyPreview, this.me?.fuelEconomyFormat)
+    },
     fuelPriceLabel() {
       const key = this.fuelUnitMasters?.[this.fillupModel.fuelUnit]?.key
       return key ? this.$t('per', { '0': this.$t('price'), '1': this.$t('unit.short.' + key) }) : this.$t('price')
@@ -87,6 +98,12 @@ export default {
     },
   },
   watch: {
+    economyRequest: {
+      immediate: true,
+      handler(request) {
+        this.queueEconomyPreview(request)
+      },
+    },
     selectedVehicle(vehicle, previous) {
       if (!vehicle || (previous && previous.id === vehicle.id) || this.fillup.id) return
       if (this.me && this.me.id) this.fillupModel.userId = this.me.id
@@ -115,7 +132,30 @@ export default {
       this.refreshOdometerDefault()
     }
   },
+  beforeDestroy() {
+    clearTimeout(this.economyPreviewTimer)
+    this.economyPreviewSerial++
+  },
   methods: {
+    queueEconomyPreview(request) {
+      clearTimeout(this.economyPreviewTimer)
+      const serial = ++this.economyPreviewSerial
+      this.economyPreview = null
+      this.economyPreviewPending = !!request
+      if (!request) return
+      // Debounce typing, but invalidate an outdated value immediately.
+      this.economyPreviewTimer = setTimeout(() => this.fetchEconomyPreview(request, serial), 180)
+    },
+    async fetchEconomyPreview(request, serial) {
+      try {
+        const { data } = await axios.post('/api/vehicles/' + request.vehicleId + '/fuel-economy/preview', request.body)
+        if (serial === this.economyPreviewSerial) this.economyPreview = data
+      } catch (error) {
+        if (serial === this.economyPreviewSerial) console.log(error)
+      } finally {
+        if (serial === this.economyPreviewSerial) this.economyPreviewPending = false
+      }
+    },
     updateTotal() {
       const { fuelQuantity, perUnitPrice } = this.fillupModel
       this.fillupModel.totalAmount = fuelQuantity == null || perUnitPrice == null
@@ -323,6 +363,11 @@ export default {
       <b-field>
         <b-checkbox v-model="fillupModel.hasMissedFillup">{{ $t('missfillupbefore') }}</b-checkbox>
       </b-field>
+      <div v-if="fillupModel.isTankFull && !fillupModel.hasMissedFillup" class="notification is-light py-3 px-3" aria-live="polite" data-testid="fillup-fuel-economy">
+        <p class="heading mb-1">{{ $t('economy.estimate') }}</p>
+        <p v-if="estimatedFuelEconomy !== '—'" class="title is-5 mb-0" data-testid="fillup-fuel-economy-value">{{ estimatedFuelEconomy }}</p>
+        <p v-else class="help">{{ $t(economyPreviewPending ? 'economy.calculating' : 'economy.unavailable') }}</p>
+      </div>
       <div class="entry-context">
         <p class="entry-context-title">{{ $t('entry.context') }}</p>
       <b-field :label="$t('expenseby')">
