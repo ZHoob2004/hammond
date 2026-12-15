@@ -8,7 +8,6 @@ import (
 	"hammond/db"
 	"hammond/models"
 
-	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
