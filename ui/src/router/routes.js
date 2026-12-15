@@ -224,6 +224,10 @@ export default [
             vehicleId: routeTo.params.vehicleId,
           })
           .then((vehicle) => {
+            if (!vehicle.isOwner) {
+              next({ name: 'vehicle-detail', params: { vehicleId: routeTo.params.vehicleId } })
+              return
+            }
             // Add the user to `meta.tmp`, so that it can
             // be provided as a prop.
             routeTo.meta.tmp.vehicle = vehicle

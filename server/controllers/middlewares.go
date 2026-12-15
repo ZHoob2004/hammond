@@ -10,8 +10,8 @@ import (
 )
 
 // Accept the historical raw Authorization value and standard Bearer syntax.
-// Query credentials are retained only for the legacy attachment image/download
-// URLs; they must never authorize other API routes or mutations.
+// All resources, including attachments, require a header credential.
+// Never accept bearer credentials from URL query parameters.
 func authorizationToken(c *gin.Context) string {
 	header := strings.TrimSpace(c.GetHeader("Authorization"))
 	if header != "" {
@@ -19,9 +19,6 @@ func authorizationToken(c *gin.Context) string {
 			return strings.TrimSpace(header[7:])
 		}
 		return header
-	}
-	if c.Request.Method == http.MethodGet && strings.HasSuffix(c.FullPath(), "/attachments/:id/file") {
-		return c.Query("access_token")
 	}
 	return ""
 }

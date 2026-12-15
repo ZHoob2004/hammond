@@ -27,6 +27,10 @@ export default {
   },
   computed: {
     ...mapGetters('auth', ['isInitialized']),
+    ...mapState('auth', ['initialized']),
+    clarksonMigrationEnabled() {
+      return this.initialized?.clarksonMigrationEnabled === true
+    },
     ...mapState('vehicles', ['currencyMasters', 'distanceUnitMasters']),
     filteredCurrencyMasters() {
       return this.currencyMasters.filter((option) => {
@@ -162,7 +166,7 @@ export default {
 
 <template>
   <Layout>
-    <div v-if="!migrationMode" class="box">
+    <div v-if="!migrationMode && clarksonMigrationEnabled" class="box">
       <h1 class="title">{{ $t('init.migrateclarkson') }}</h1>
       <p>
         {{ $t('init.migrateclarksondesc') }}

@@ -1,5 +1,6 @@
 <script>
 import Layout from '@layouts/main.vue'
+import AttachmentImage from '@components/attachmentImage.vue'
 import { parseAndFormatDateTime } from '@utils/format-date'
 import store from '@state/store'
 import { chunk, filter } from 'lodash'
@@ -10,7 +11,7 @@ export default {
   page: {
     title: 'Quick Entries',
   },
-  components: { Layout },
+  components: { Layout, AttachmentImage },
   props: {
     user: {
       type: Object,
@@ -46,9 +47,11 @@ export default {
         store.dispatch('vehicles/deleteQuickEntry', { id: entry.id }).then((data) => {})
       }
     },
-    imageModal(url) {
+    imageModal(attachmentId) {
       const h = this.$createElement
-      const vnode = h('p', { class: 'image' }, [h('img', { attrs: { src: url } })])
+      const vnode = h('p', { class: 'image' }, [h(AttachmentImage, {
+        props: { attachmentId, alt: this.$t('entry.receipt') },
+      })])
       this.$buefy.modal.open({
         content: [vnode],
       })
@@ -74,13 +77,12 @@ export default {
               <b-tag v-if="entry.processDate === null" class="is-align-content-center" type="is-primary">{{ $t('unprocessed') }}</b-tag>
             </div>
             <div class="card-image">
-              <!-- prettier-ignore -->
-              <img
+              <AttachmentImage
                 class="is-clickable"
-                :src="`/api/attachments/${entry.attachmentId}/file?access_token=${user.token}`"
-                alt="Placeholder image"
-                @click="imageModal(`/api/attachments/${entry.attachmentId}/file?access_token=${user.token}`)"
-            />
+                :attachment-id="entry.attachmentId"
+                :alt="$t('entry.receipt')"
+                @click.native="imageModal(entry.attachmentId)"
+              />
             </div>
             <div class="card-content is-flex"
               ><p>{{ entry.comments }}</p></div
