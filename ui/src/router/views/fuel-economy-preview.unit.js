@@ -28,7 +28,9 @@ it('debounces rapid changes and renders the latest valid response', async () => 
   jest.useFakeTimers()
   try {
     const vm = { economyPreviewSerial: 0, economyPreviewTimer: null, economyPreviewPending: false, economyPreview: totals }
-    vm.fetchEconomyPreview = Fillup.methods.fetchEconomyPreview.bind(vm)
+    // Await the actual async method triggered by the debounce timer,
+    // rather than assuming one microtask flush settles transpiled promises.
+    vm.fetchEconomyPreview = jest.fn(Fillup.methods.fetchEconomyPreview.bind(vm))
     axios.post.mockClear()
     axios.post.mockResolvedValueOnce({ data: totals })
     Fillup.methods.queueEconomyPreview.call(vm, request)
@@ -37,7 +39,8 @@ it('debounces rapid changes and renders the latest valid response', async () => 
     Fillup.methods.queueEconomyPreview.call(vm, latest)
     expect(axios.post).not.toHaveBeenCalled()
     jest.runOnlyPendingTimers()
-    await Promise.resolve()
+    expect(vm.fetchEconomyPreview).toHaveBeenCalledTimes(1)
+    await vm.fetchEconomyPreview.mock.results[0].value
     expect(axios.post).toHaveBeenCalledTimes(1)
     expect(axios.post).toHaveBeenCalledWith('/api/vehicles/one/fuel-economy/preview', latest.body)
     expect(vm.economyPreview).toEqual(totals)
