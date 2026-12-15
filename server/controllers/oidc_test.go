@@ -92,7 +92,7 @@ func newMockOIDC(t *testing.T) *mockOIDC {
 		case "expired": claims["exp"] = now.Add(-time.Minute).Unix()
 		case "future": claims["iat"] = now.Add(10*time.Minute).Unix()
 		case "azp": claims["aud"], claims["azp"] = []string{"hammond", "other"}, "other"
-		case "userinfo-subject": delete(claims, "email"); delete(claims, "email_verified")
+		case "userinfo-subject", "userinfo-email": delete(claims, "email"); delete(claims, "email_verified")
 		}
 		raw, err := json.Marshal(claims)
 		if err != nil { t.Error(err); w.WriteHeader(500); return }
@@ -220,6 +220,49 @@ func TestOIDCCodeFlowAndAccountLinking(t *testing.T) {
 	call(driver,"POST","/auth/browser/login",credentials(testfixture.DriverEmail),200)
 	state=start(driver,"/auth/oidc/link/start",map[string]string{"password":testfixture.Password})
 	callback(driver,state,"/settings?oidcError=1")
+	call(driver,"POST","/auth/browser/logout",nil,204)
+
+	// Auto-link is independent of provisioning. Test the existing driver
+	// via UserInfo, where Authelia supplies email claims by default.
+	client.Config.AutoLink=true
+	client.Config.AutoProvision=false
+	p.subject="provider-driver-subject"
+	p.email=strings.ToUpper(testfixture.DriverEmail)
+	p.verified=false
+	state=start(driver,"/auth/oidc/start",map[string]string{})
+	callback(driver,state,loginFailure)
+	p.verified=true
+	p.fault="userinfo-subject"
+	state=start(driver,"/auth/oidc/start",map[string]string{})
+	callback(driver,state,loginFailure)
+	p.fault="userinfo-email"
+	state=start(driver,"/auth/oidc/start",map[string]string{"returnTo":"/settings"})
+	callback(driver,state,"/settings")
+	w=call(driver,"GET","/me",nil,200)
+	if err:=json.Unmarshal(w.Body.Bytes(),&user);err!=nil || user.ID!=fixture.Driver.ID || user.Role!=db.USER || user.Email!=testfixture.DriverEmail || len(user.Vehicles)!=2 {
+		t.Fatal("auto-link did not preserve driver identity and access",err)
+	}
+	var storedDriver db.User
+	if err:=db.DB.Where("id = ?",fixture.Driver.ID).Take(&storedDriver).Error;err!=nil || storedDriver.CheckPassword(testfixture.Password)!=nil {
+		t.Fatal("auto-link changed local password",err)
+	}
+	call(driver,"POST","/auth/browser/logout",nil,204)
+	p.fault=""
+	p.subject="different-provider-driver"
+	state=start(driver,"/auth/oidc/start",map[string]string{})
+	callback(driver,state,loginFailure)
+	// Existing binding survives disabling the auto-link policy and
+	// provider email changes; it never follows the new email.
+	p.subject="provider-driver-subject"
+	p.email=testfixture.AdminEmail
+	p.verified=false
+	client.Config.AutoLink=false
+	state=start(driver,"/auth/oidc/start",map[string]string{})
+	callback(driver,state,"/")
+	w=call(driver,"GET","/me",nil,200)
+	if err:=json.Unmarshal(w.Body.Bytes(),&user);err!=nil || user.ID!=fixture.Driver.ID || user.Role!=db.USER {
+		t.Fatal("bound identity followed changed email",err)
+	}
 	call(driver,"POST","/auth/browser/logout",nil,204)
 
 	// Exercise the real token verifier against signed but invalid

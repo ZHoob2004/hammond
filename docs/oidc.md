@@ -17,6 +17,8 @@ identity_providers:
         client_secret: '<Authelia-compatible hash of the client secret>'
         public: false
         authorization_policy: two_factor
+        consent_mode: pre-configured
+        pre_configured_consent_duration: 1y
         require_pkce: true
         pkce_challenge_method: S256
         redirect_uris:
@@ -29,6 +31,8 @@ identity_providers:
           - authorization_code
         response_types:
           - code
+        response_modes:
+          - query
         token_endpoint_auth_method: client_secret_basic
 ```
 
@@ -36,14 +40,28 @@ Supply the original plaintext secret (not the Authelia-side hash) to Hammond usi
 
 ## Existing users and provisioning
 
+### Automatic linking (optional)
+
+Set HAMMOND_OIDC_AUTO_LINK=true to allow an otherwise unlinked identity to match exactly one existing local account by its verified email address, case-insensitively. The matching account must be active and have no existing OIDC identity, including one from another issuer. Ambiguous, disabled, deleted, and already-linked accounts are rejected; there is no fallback to provisioning when a match is rejected. No role, password, name, preference or ownership is changed. The new issuer/subject binding is permanent and later authentication never follows a changed email address.
+
+Only enable this for an issuer whose authentication backend controls unique email attributes. Authelia currently assumes email_verified is true; it does not independently verify mailbox ownership. Ensure users cannot change their email to impersonate another local account, especially an administrator. Auto-linking and auto-provisioning are independent and both default to false.
+
+### Manual linking (default)
+
 1. Sign in using your existing local email and password.
 2. Open Settings, locate the identity provider account panel, enter your current local password, and choose Link account.
 3. Authenticate to Authelia. On return, the link is saved against your existing Hammond user ID.
 4. Log out of Hammond, then sign in with Authelia.
 
-Identity is the exact verified issuer/subject pair. Changing the provider's email does not change the local account or its ownership. A verified email match alone never links an existing account. An identity cannot be linked to a second user or replace another identity for the same issuer/user pair. A link requires local password confirmation and the same live browser session throughout the flow. Administrators keep their local passwords for recovery.
+Identity is the exact verified issuer/subject pair. Changing the provider's email does not change the local account or its ownership. Without automatic linking, a verified email match alone never links an existing account. An identity cannot be linked to a second user or replace another identity for the same issuer/user pair. Manual linking requires local password confirmation and the same live browser session throughout the flow. Administrators keep their local passwords for recovery.
 
-If HAMMOND_OIDC_AUTO_PROVISION=true, an otherwise unknown identity with a verified, unused email can create a new ordinary USER account after an active local administrator exists. No password is installed for these users. Provider roles/groups do not elevate application permissions. Disabled and deleted linked users cannot sign in, and a matching deleted email is not reused. With provisioning disabled, only linked accounts sign in via OIDC. Use the normal admin user list to disable unwanted accounts. Changing an issuer or provider subject requires deliberate account recovery; this version does not include an unlink/relink administration interface.
+If HAMMOND_OIDC_AUTO_PROVISION=true, an otherwise unknown identity with a verified, unused email can create a new ordinary USER account after an active local administrator exists. No password is installed for these users. Provider roles/groups do not elevate application permissions. Disabled and deleted linked users cannot sign in, and a matching deleted email is not reused. With provisioning disabled, existing linked accounts and eligible automatically linked accounts can sign in, but unknown email addresses cannot create accounts. Use the normal admin user list to disable unwanted accounts. Changing an issuer or provider subject requires deliberate account recovery; this version does not include an unlink/relink administration interface.
+
+## Forward authentication and SSO
+
+Authelia's reverse-proxy access-control rules and OIDC client authorization policies are independent. Hammond does not trust reverse-proxy identity headers. It does not require Authelia forward-auth middleware; its own authenticated sessions protect API resources. Prefer routing the Hammond hostname directly to Hammond, including the callback, to preserve native local-login fallback if Authelia is unavailable. A home-network forward-auth bypass does not bypass OIDC authentication.
+
+The login page offers a Sign in with Authelia button. With an existing Authelia session satisfying the client policy and remembered consent, the redirect normally requires no credentials. Hammond does not automatically initiate an OIDC redirect on first visit. Authelia's pre-configured consent can remember approval; implicit consent is available for trusted confidential clients but discouraged by Authelia. Its documentation distinguishes OIDC authorization policies from forward-auth access control. For different home/remote authentication levels, define a client-specific OIDC authorization policy using network rules; do not try to use an OIDC bypass policy.
 
 ## Session handling
 

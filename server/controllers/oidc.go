@@ -34,7 +34,7 @@ func registerOIDCRoutesWithClient(router *gin.RouterGroup, load oidcLoader) {
 			c.JSON(http.StatusOK, gin.H{"enabled": false})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"enabled": true, "label": client.Config.Label, "autoProvision": client.Config.AutoProvision})
+		c.JSON(http.StatusOK, gin.H{"enabled": true, "label": client.Config.Label, "autoLink": client.Config.AutoLink, "autoProvision": client.Config.AutoProvision})
 	})
 	router.POST("/auth/oidc/start", func(c *gin.Context) {
 		startOIDC(c, load, false)
@@ -185,7 +185,7 @@ func finishOIDC(c *gin.Context, load oidcLoader) {
 		c.Redirect(http.StatusSeeOther, "/settings?oidcLinked=1")
 		return
 	}
-	user, err := service.ResolveOIDCAccount(claims, client.Config.AutoProvision)
+	user, err := service.ResolveOIDCAccount(claims, client.Config.AutoLink, client.Config.AutoProvision)
 	if err != nil {
 		fail()
 		return

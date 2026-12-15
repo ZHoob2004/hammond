@@ -30,7 +30,7 @@ var (
 
 type OIDCConfig struct {
 	Issuer, ClientID, ClientSecret, PublicURL, Label string
-	AutoProvision bool
+	AutoLink, AutoProvision bool
 	AuthStyle oauth2.AuthStyle
 }
 
@@ -47,6 +47,7 @@ func LoadOIDCConfig() (OIDCConfig, error) {
 		ClientSecret: os.Getenv("HAMMOND_OIDC_CLIENT_SECRET"),
 		PublicURL: strings.TrimRight(os.Getenv("HAMMOND_PUBLIC_URL"), "/"),
 		Label: os.Getenv("HAMMOND_OIDC_LABEL"),
+		AutoLink: os.Getenv("HAMMOND_OIDC_AUTO_LINK") == "true",
 		AutoProvision: os.Getenv("HAMMOND_OIDC_AUTO_PROVISION") == "true",
 		AuthStyle: oauth2.AuthStyleInHeader,
 	}
@@ -188,7 +189,7 @@ func (client *OIDCClient) Exchange(ctx context.Context, code, verifier, nonce st
 	}
 	// Authelia may return email only from UserInfo. Never accept claims
 	// from a UserInfo response for a different subject.
-	if client.Config.AutoProvision && (!result.EmailVerified || result.Email == "") {
+	if (client.Config.AutoLink || client.Config.AutoProvision) && (!result.EmailVerified || result.Email == "") {
 		if info, err := p.provider.UserInfo(p.ctx, oauth2.StaticTokenSource(token)); err == nil {
 			if info.Subject != result.Subject {
 				return OIDCClaims{}, ErrOIDCInvalid
@@ -303,7 +304,7 @@ func LinkOIDCAccount(claims OIDCClaims, userID, refresh string) error {
 	})
 }
 
-func ResolveOIDCAccount(claims OIDCClaims, provision bool) (db.User, error) {
+func ResolveOIDCAccount(claims OIDCClaims, autoLink, provision bool) (db.User, error) {
 	var user db.User
 	if claims.Issuer == "" || claims.Subject == "" {
 		return user, ErrOIDCInvalid
@@ -320,7 +321,7 @@ func ResolveOIDCAccount(claims OIDCClaims, provision bool) (db.User, error) {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		if !provision || !claims.EmailVerified {
+		if (!autoLink && !provision) || !claims.EmailVerified {
 			return ErrOIDCLinkRequired
 		}
 		email := strings.ToLower(strings.TrimSpace(claims.Email))
@@ -329,15 +330,42 @@ func ResolveOIDCAccount(claims OIDCClaims, provision bool) (db.User, error) {
 			return ErrOIDCLinkRequired
 		}
 		var count int64
-		// OIDC must not bootstrap an installation or recreate a deleted
-		// account, and verified email must never silently link an account.
+		// Bootstrap remains local-only. Email is considered only once,
+		// after the issuer/subject lookup fails and an administrator has
+		// explicitly enabled the relevant policy.
 		if err := activeUserQuery(tx.Model(&db.User{})).Where("users.role = ?", db.ADMIN).Count(&count).Error; err != nil || count == 0 {
 			return ErrOIDCUnavailable
 		}
-		if err := tx.Table("users").Where("lower(email) = ?", email).Count(&count).Error; err != nil {
+		// Include disabled and deleted accounts in the ambiguity check.
+		// Never provision a new user over a reserved historical email.
+		var matches []db.User
+		if err := tx.Where("lower(trim(email)) = ?", email).Limit(2).Find(&matches).Error; err != nil {
 			return err
 		}
-		if count != 0 {
+		if len(matches) > 1 {
+			return ErrOIDCLinkConflict
+		}
+		if len(matches) == 1 {
+			if !autoLink {
+				return ErrOIDCLinkRequired
+			}
+			if err := activeUserQuery(tx.Model(&db.User{})).Where("users.id = ?", matches[0].ID).Take(&user).Error; err != nil {
+				return ErrOIDCInvalid
+			}
+			// Never automatically replace an existing identity, including
+			// one from a previous issuer. A changed provider identity
+			// requires deliberate local-password-based recovery.
+			if err := tx.Model(&db.OIDCIdentity{}).Where("user_id = ?", user.ID).Count(&count).Error; err != nil {
+				return err
+			}
+			if count != 0 {
+				return ErrOIDCLinkConflict
+			}
+			// Preserve the local user row, role, password and relationships.
+			// Both account lookup and link creation are transactional.
+			return tx.Create(&db.OIDCIdentity{Issuer: claims.Issuer, Subject: claims.Subject, UserID: user.ID}).Error
+		}
+		if !provision {
 			return ErrOIDCLinkRequired
 		}
 		var setting db.Setting

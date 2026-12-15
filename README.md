@@ -167,6 +167,7 @@ Local authentication works without an identity provider. To enable SSO, configur
 | `HAMMOND_OIDC_CLIENT_ID` | Registered client ID |
 | `HAMMOND_OIDC_CLIENT_SECRET` | Plain client secret, supplied via a secret/environment mechanism |
 | `HAMMOND_OIDC_LABEL` | Login button label (default `Authelia`) |
+| `HAMMOND_OIDC_AUTO_LINK` | `false` by default; `true` permits first-login linking by a trusted provider's verified email |
 | `HAMMOND_OIDC_AUTO_PROVISION` | `false` by default; `true` permits new verified-email users with USER role |
 | `HAMMOND_OIDC_TOKEN_AUTH_METHOD` | `client_secret_basic` (default) or `client_secret_post` |
 

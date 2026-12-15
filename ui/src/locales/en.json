@@ -38,7 +38,7 @@
     "oidc": {
         "signIn": "Sign in with {provider}",
         "localFallback": "Or sign in with your local Hammond account below.",
-        "failed": "Single sign-on failed. If you already have a Hammond account, sign in locally and link it in Settings.",
+        "failed": "Single sign-on failed. Verify that your provider account is authorized and linked. If needed, sign in locally and link it in Settings.",
         "unavailable": "The identity provider is unavailable. You can still sign in locally.",
         "logoutFailed": "The server could not confirm logout. Retry when the server is reachable.",
         "retryLogout": "Retry logout",
