@@ -656,5 +656,81 @@ class BrowserRegression(unittest.TestCase):
                 expect(self.page.locator(selector).first).to_be_visible()
                 self.assert_no_page_overflow()
 
+    def test_12_weighted_economy_and_full_tank_preview(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.login()
+        headers = {"Authorization": self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")}
+        user = self.page.request.get("/api/me", headers=headers).json()
+        settings = {k: user[k] for k in ("currency", "distanceUnit", "dateFormat", "fuelEconomyFormat")}
+        response = self.page.request.post("/api/me/settings", headers=headers, data={**settings, "fuelEconomyFormat": "mpg"})
+        self.assertTrue(response.ok, response.text())
+        try:
+            response = self.page.request.post("/api/vehicles", headers=headers, data={
+                "nickname": "Economy test", "registration": "ECON-001", "make": "Example",
+                "model": "Hatchback", "fuelUnit": 2, "fuelType": 0, "distanceUnit": 0,
+            })
+            self.assertEqual(response.status, 201, response.text())
+            vehicle = response.json()
+            path = f"/vehicles/{vehicle['id']}"
+            # 20 MPG then 60 MPG: arithmetic average would be 40 MPG.
+            # A trailing partial fill must not enter the all-time average.
+            records = []
+            for day, odo, quantity, full in [(1, 10000, 10, True), (2, 10150, 5, False),
+                                             (3, 10300, 10, True), (4, 10600, 5, True),
+                                             (5, 10700, 1, False)]:
+                response = self.page.request.post("/api" + path + "/fillups", headers=headers, data={
+                    "vehicleId": vehicle["id"], "userId": user["id"],
+                    "date": f"2024-04-0{day}T12:00:00Z", "odoReading": odo,
+                    "fuelUnit": 2, "fuelQuantity": quantity, "perUnitPrice": 4,
+                    "totalAmount": quantity * 4, "isTankFull": full, "distanceUnit": 0,
+                })
+                self.assertEqual(response.status, 201, response.text())
+                records.append(response.json())
+            self.page.goto(path)
+            average = self.page.get_by_test_id("average-fuel-economy-value")
+            expect(average).to_have_text("30.0 MPG (US)")
+            self.page.locator('select:has(option[value="mpg"])').select_option("litre_100km")
+            expect(average).to_have_text("7.8 L/100 km")
+            self.assert_no_page_overflow()
+            self.page.get_by_role("link", name="Add Fillup", exact=True).click()
+            odo = self.page.locator("#fillup-odometer")
+            qty = self.page.locator("#fillup-quantity")
+            full = self.page.get_by_text("Did you get a full tank?", exact=True)
+            missed = self.page.get_by_text("Did you miss the fillup entry before this one?", exact=True)
+            box = self.page.get_by_test_id("fillup-fuel-economy")
+            value = self.page.get_by_test_id("fillup-fuel-economy-value")
+            # Wait for the existing odometer refresh before entering the draft.
+            expect(odo).to_have_value("10700")
+            odo.fill("10900")
+            qty.fill("9")
+            expect(value).to_have_text("30.0 MPG (US)")
+            qty.fill("14")
+            expect(value).to_have_text("20.0 MPG (US)")
+            full.click()
+            expect(box).to_have_count(0)
+            full.click()
+            expect(value).to_have_text("20.0 MPG (US)")
+            missed.click()
+            expect(box).to_have_count(0)
+            missed.click()
+            expect(value).to_have_text("20.0 MPG (US)")
+            odo.fill("100")
+            expect(value).to_have_count(0)
+            expect(box.get_by_text("Requires a valid full-to-full interval and fuel quantity.")).to_be_visible()
+            self.assert_no_page_overflow()
+            history = self.page.request.get("/api" + path + "/fillups", headers=headers).json()
+            self.assertEqual(len(history), 5)
+
+            # An existing fillup is replaced in the calculation, even
+            # when later records have already been logged.
+            self.page.goto(path + "/fillup/" + records[2]["id"] + "/edit")
+            expect(value).to_have_text("20.0 MPG (US)")
+            qty.fill("15")
+            expect(value).to_have_text("15.0 MPG (US)")
+            self.assert_no_page_overflow()
+        finally:
+            self.page.request.post("/api/me/settings", headers=headers, data=settings)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
