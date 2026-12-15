@@ -122,15 +122,23 @@ def main():
                     page.reload()
                 assert reloaded.value.json()["sessionId"] == admin["sessionId"]
 
-                # The currently rendered page must not act as the new user.
+                # A changed assertion for an unlinked account is denied
+                # before the session-context comparison. A GET must not
+                # enroll that account or fall back to the old admin.
                 server.identity = ("ci-driver", DRIVER)
                 old_headers = {"X-Hammond-Session": admin["sessionId"]}
-                assert page.request.get("/api/me", headers=old_headers).status == 409
+                rejected = page.request.get("/api/me", headers=old_headers)
+                assert rejected.status == 403, f"Unlinked assertion: {rejected.status}"
+                assert rejected.json()["code"] == "proxy_link_required", rejected.json()
                 with page.expect_response(session_response) as switched:
                     page.goto("/")
                 driver = switched.value.json()
                 assert driver["email"] == DRIVER and driver["role"] == "USER"
                 assert driver["sessionId"] != admin["sessionId"]
+                # Now the second account is linked. The old context must
+                # still fail, this time specifically as an identity mismatch.
+                stale = page.request.get("/api/me", headers=old_headers)
+                assert stale.status == 409, f"Stale context after linking: {stale.status}"
                 expect(page.get_by_text("Your Vehicles", exact=True)).to_be_visible()
                 expect(page.get_by_text("CI sedan - CI-001", exact=True)).to_have_count(0)
                 driver_headers = {"X-Hammond-Session": driver["sessionId"]}
