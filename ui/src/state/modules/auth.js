@@ -45,6 +45,7 @@ export const actions = {
       clearAccountCaches(commit)
       commit('SET_CURRENT_USER', user)
       dispatch('vehicles/fetchMasters', null, { root: true })
+      dispatch('vehicles/fetchQuickEntries', { force: true }, { root: true })
       return user
     })
   },

@@ -143,8 +143,17 @@ Follow the link below to get a guide on how to build hammond from source.
 
 | Name | Description                                                                                                                | Default |
 | ---- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
-| JWT_SECRET | The secret used to sign the JWT token. There is a default value but it is important that you change it to something else| A super strong secret that needs to be changed | 
+| HAMMOND_ENABLE_CLARKSON_MIGRATION | Explicitly enable first-run Clarkson migration. | false |
+| HAMMOND_CLARKSON_DSN | Exact allowed Clarkson MySQL connection string; required when migration is enabled. | (empty) |
 | PORT | Change the internal port of the application. If you change this you might have to change your docker configuration as well | (empty) |
+
+### Authentication and upgrading
+
+Hammond uses 256-bit random access and refresh credentials, with only SHA-256 digests stored in the database. The login and refresh JSON response fields are unchanged; tokens are opaque, not JWTs. Existing JWT sessions are invalidated on upgrade, so sign in again. The `JWT_SECRET` environment variable is no longer used and may be removed. Startup creates the session tables automatically.
+
+API clients should supply the access token in the `Authorization: Bearer <token>` header (the historical raw Authorization value is also supported). Refresh with `POST /api/refresh` and the refresh token in the JSON body; an expired access token is not required. Access grants expire after at most 72 hours and refresh sessions expire after 20 days, without sliding renewal. `POST /api/logout` with the refresh token revokes that session. Password changes and disabling a user revoke all their sessions. Passwords must be 8 to 72 UTF-8 bytes for new registrations and changes. Use HTTPS; the existing browser client still stores its credentials in local storage.
+
+Vehicle records and imports require membership; vehicle settings, deletion and sharing require ownership. Administrators do not implicitly gain access to other users' vehicles or receipts. The user directory returns only IDs and names to non-administrators. Attachments are downloaded via an authenticated header; anonymous assets and URL query access tokens are no longer supported. See [authentication audit](docs/auth-audit.md) for the detailed policy and follow-up scope.
 
 ### Setup
 
@@ -160,7 +169,7 @@ You will have to ensure that the Clarkson database is accessible from the Hammon
 
 You can check the connectivity from the screen as well.
 
-Note: All the users migrated from Clarkson will have their passwords changed to `hammond`
+Clarkson migration is disabled by default. Set both `HAMMOND_ENABLE_CLARKSON_MIGRATION=true` and `HAMMOND_CLARKSON_DSN` to the exact allowed connection string before starting the application. The supplied URL must match that value, and the local database must contain no accounts. Compatible bcrypt password hashes are preserved; unsupported legacy password formats fail the migration atomically rather than installing a shared default password.
 
 #### Fresh setup
 

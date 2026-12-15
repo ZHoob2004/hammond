@@ -1,0 +1,31 @@
+# Authentication and authorization audit (#9)
+
+This change is the prerequisite for optional OpenID Connect (#6).
+
+## Findings and controls
+
+| Area | Previous behavior | New behavior |
+| --- | --- | --- |
+| Tokens | Legacy JWT parsing, shared signing secret, ambiguous access/refresh token use and unsafe claim assertions | Independent 256-bit random access/refresh credentials; exact token-type validation; digest-only persistent storage; live account and session lookup |
+| Expiration and revocation | Refresh depended on an access token; logout was client-only; disabled users could retain credentials | Refresh without access; 20-day absolute session lifetime, access grants at most 72 hours; session revocation on logout and all-session revocation on password change or disabling |
+| Setup | Separate initialization writes; nil optional fields; count errors not handled; legacy import could install a shared known password | Atomic bootstrap; fail-closed count including deleted users; serialized initialization; opt-in, exact configured Clarkson DSN and compatible password hashes only |
+| Vehicle authorization | Many handlers trusted arbitrary vehicle IDs or body IDs | Active membership for reads and transaction writes, ownership for vehicle update/delete/share/transfer/bulk correction; nested transaction belongs to route; explicit driver attribution |
+| Roles | Site-wide settings writable by ordinary users; role could be missing | Admin-only global mutations and account management; validated role; directory-only IDs/names for non-admins |
+| Files and receipts | Global receipt endpoints, direct unauthenticated assets, arbitrary attachment IDs and query credentials | Receipt-owner checks, membership or uploader access for files, no static data directory or query credentials, safe inline image types only, no-store and no-referrer |
+| Client | Cross-account cache and late refresh risks | Clear private caches on session changes, discard stale responses, use header-authenticated file requests |
+
+## Intended permissions
+
+An active shared driver can read a vehicle, record or edit its transactions for associated drivers, and upload/read its attachments. Historical original attribution is retained even if that driver is later removed. Only an active owner can change vehicle metadata, delete it, manage sharing or transfer ownership. A transfer requires an already-associated active target. Administrators can manage local accounts and site defaults but are not automatically vehicle members. Ordinary users can list active directory names/IDs so that non-admin vehicle owners can share their vehicles.
+
+## Session design
+
+Access and refresh values remain opaque to the existing client. Refresh is absolute, not sliding, and can renew an expired access grant. A valid access grant for the same live session is reused when possible; otherwise a new grant is created, with older grants expiring naturally. The refresh credential is reusable until its absolute expiration or revocation, rather than rotated on every page navigation (which would race simultaneous browser requests). All grants require a live parent session and active account. No JWT signing secret or third-party JWT parser is needed for local sessions.
+
+## Follow-up and limits
+
+- #6 will add provider discovery, authorization code + PKCE, state/nonce, issuer/subject links, local-role enforcement and secure browser session handling. Local sign-in remains available. The current local-storage client is not yet migrated to HttpOnly cookies.
+- Browser logout clears the local session even if offline; remote revocation requires the request to reach the server. Reusable refresh tokens are bearer credentials until revoked/expired.
+- Keep first-run setup reachable only by trusted operators until initialized; configure HTTPS and request rate limiting at the reverse proxy. This audit is not a complete dependency or penetration audit.
+- Clarkson compatibility with real installations is not verified by the synthetic CI fixture. Non-bcrypt legacy migration must be redesigned rather than silently assigning default passwords.
+- Existing API clients using JWT-specific decoding or attachment query tokens need to update; local account data and vehicle records are retained.

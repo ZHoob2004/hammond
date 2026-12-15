@@ -128,7 +128,7 @@ func TestInitializeAccountAndSettings(t *testing.T) {
 	driver := h.login(t, "second@example.test", testfixture.Password)
 	driverModel := decode[db.User](t, h.request(t, "GET", "/me", driver.Token, nil, 200))
 	if driverModel.Currency != "CAD" || driverModel.DistanceUnit != db.KILOMETERS || driver.Role != "USER" { t.Fatal(driverModel) }
-	h.request(t, "POST", "/register", driver.Token, map[string]any{"email": "third@example.test", "password": testfixture.Password, "role": 0}, 401)
+	h.request(t, "POST", "/register", driver.Token, map[string]any{"email": "third@example.test", "password": testfixture.Password, "role": 0}, 403)
 	h.request(t, "POST", "/users/"+driverModel.ID+"/disable", auth.Token, nil, 200)
 	h.request(t, "POST", "/login", "", map[string]string{"email": driverModel.Email, "password": testfixture.Password}, 403)
 	h.request(t, "POST", "/users/"+driverModel.ID+"/enable", auth.Token, nil, 200)
@@ -186,7 +186,7 @@ func TestVehicleAndTransactionsCRUD(t *testing.T) {
 	h.request(t, "DELETE", p+"/expenses/"+exp.ID, token, nil, 200)
 	h.request(t, "GET", p+"/expenses/"+exp.ID, token, nil, 422)
 	h.request(t, "DELETE", p, token, nil, 200)
-	h.request(t, "GET", p, token, nil, 422)
+	h.request(t, "GET", p, token, nil, 403)
 	var count int64
 	if err := db.DB.Model(&db.Fillup{}).Where("vehicle_id = ?", vehicle.ID).Count(&count).Error; err != nil || count != 0 { t.Fatalf("delete did not remove fillups: %d, %v", count, err) }
 }
@@ -198,8 +198,8 @@ func TestVehicleSharingAndOwnership(t *testing.T) {
 	p := "/vehicles/"+h.fixture.MilesVehicle.ID
 	owner := h.fixture.Admin.ID
 	other := h.fixture.Driver.ID
-	h.request(t, "DELETE", p, driver, nil, 422)
-	h.request(t, "POST", p+"/users/"+owner+"/transfer", driver, nil, 422)
+	h.request(t, "DELETE", p, driver, nil, 403)
+	h.request(t, "POST", p+"/users/"+owner+"/transfer", driver, nil, 403)
 	h.request(t, "DELETE", p+"/users/"+owner, admin, nil, 422)
 	h.request(t, "DELETE", p+"/users/"+other, admin, nil, 200)
 	myVehicles := decode[[]db.Vehicle](t, h.request(t, "GET", "/me/vehicles", driver, nil, 200))
@@ -215,7 +215,7 @@ func TestVehicleSharingAndOwnership(t *testing.T) {
 	h.request(t, "POST", p+"/users/"+other+"/transfer", admin, nil, 200)
 	newOwner, err := db.GetVehicleOwner(v.ID)
 	if err != nil || newOwner != other { t.Fatalf("ownership: %s %v", newOwner, err) }
-	h.request(t, "DELETE", p, admin, nil, 422)
+	h.request(t, "DELETE", p, admin, nil, 403)
 	h.request(t, "DELETE", p, driver, nil, 200)
 }
 
