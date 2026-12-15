@@ -18,7 +18,7 @@ func TestFullToFullIntervals(t *testing.T) {
 	sqlDB, err := conn.DB()
 	if err != nil { t.Fatal(err) }
 	t.Cleanup(func(){ sqlDB.Close() })
-	db.Migrate()
+	if err := db.Migrate(); err != nil { t.Fatal(err) }
 
 	full, partial, missed := true, false, true
 	start := time.Date(2024,1,1,8,0,0,0,time.UTC)

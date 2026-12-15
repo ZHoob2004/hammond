@@ -34,7 +34,7 @@ func newAPIHarness(t *testing.T, seeded bool) *apiHarness {
 	sqlDB, err := conn.DB()
 	if err != nil { t.Fatal(err) }
 	t.Cleanup(func() { sqlDB.Close() })
-	db.Migrate()
+	if err := db.Migrate(); err != nil { t.Fatal(err) }
 	h := &apiHarness{}
 	if seeded {
 		h.fixture, err = testfixture.Seed(assets)

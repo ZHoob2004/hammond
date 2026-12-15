@@ -23,7 +23,7 @@ func TestSyntheticDatabaseAPI(t *testing.T) {
 	sqlDB,err:=conn.DB()
 	if err!=nil {t.Fatal(err)}
 	t.Cleanup(func(){sqlDB.Close()})
-	db.Migrate()
+	if err := db.Migrate(); err != nil { t.Fatal(err) }
 	f,err:=testfixture.Seed(t.TempDir())
 	if err!=nil {t.Fatal(err)}
 	gin.SetMode(gin.TestMode)

@@ -19,7 +19,7 @@ func TestMileageConversionsAndInvalidVolumes(t *testing.T) {
 	sqlDB, err := conn.DB()
 	if err != nil { t.Fatal(err) }
 	t.Cleanup(func(){ sqlDB.Close() })
-	db.Migrate()
+	if err := db.Migrate(); err != nil { t.Fatal(err) }
 	full := true
 	start := time.Date(2024, 2, 1, 8, 0, 0, 0, time.UTC)
 
@@ -89,7 +89,7 @@ func TestMileageRejectsInvalidDistanceUnits(t *testing.T) {
 	sqlDB, err := conn.DB()
 	if err != nil { t.Fatal(err) }
 	t.Cleanup(func(){sqlDB.Close()})
-	db.Migrate()
+	if err := db.Migrate(); err != nil { t.Fatal(err) }
 	full := true
 	start := time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct{unit db.DistanceUnit; reading int}{

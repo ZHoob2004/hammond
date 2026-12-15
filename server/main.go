@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"os"
 
@@ -17,12 +16,11 @@ import (
 )
 
 func main() {
-	var err error
-	db.DB, err = db.Init()
-	if err != nil {
-		fmt.Println("status: ", err)
-	} else {
-		db.Migrate()
+	if _, err := db.Init(); err != nil {
+		log.Fatalf("initialize database: %v", err)
+	}
+	if err := db.Migrate(); err != nil {
+		log.Fatalf("migrate database: %v", err)
 	}
 	r := gin.Default()
 

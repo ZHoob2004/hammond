@@ -18,7 +18,7 @@ func TestLatestOdometerFromBothHistories(t *testing.T) {
 	sqlDB, err := conn.DB()
 	if err != nil {t.Fatal(err)}
 	t.Cleanup(func(){sqlDB.Close()})
-	db.Migrate()
+	if err := db.Migrate(); err != nil { t.Fatal(err) }
 	vehicle := db.Vehicle{Nickname:"Latest odometer"}
 	if err := db.DB.Create(&vehicle).Error; err != nil {t.Fatal(err)}
 	start := time.Date(2024,1,15,8,0,0,0,time.UTC)
@@ -66,7 +66,7 @@ func TestCostPerMileIsCurrencyPerPhysicalMile(t *testing.T) {
 	sqlDB, err := conn.DB()
 	if err != nil {t.Fatal(err)}
 	t.Cleanup(func(){sqlDB.Close()})
-	db.Migrate()
+	if err := db.Migrate(); err != nil { t.Fatal(err) }
 	full := true
 	start := time.Date(2024,1,15,8,0,0,0,time.UTC)
 	for _, tc := range []struct{
