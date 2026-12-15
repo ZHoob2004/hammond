@@ -22,6 +22,7 @@ func Init() (*gorm.DB, error) {
 	log.Println(dbPath)
 	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{
 		DisableForeignKeyConstraintWhenMigrating: true,
+		Logger: newSafeSQLLogger(log.Default()),
 	})
 	if err != nil {
 		fmt.Println("db err: ", err)

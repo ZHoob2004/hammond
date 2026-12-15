@@ -76,9 +76,9 @@ export const actions = {
     })
   },
   fetchVehicles({ commit, state, rootState }) {
-    const session = rootState?.auth?.currentUser?.refreshToken
+    const session = rootState?.auth?.currentUser?.sessionId
     return axios.get('/api/me/vehicles').then((response) => {
-      if (rootState?.auth && rootState.auth.currentUser?.refreshToken !== session) return []
+      if (rootState?.auth && rootState.auth.currentUser?.sessionId !== session) return []
       const data = response.data || []
       commit('CACHE_VEHICLE', data)
       return data
@@ -88,9 +88,9 @@ export const actions = {
     if (state.quickEntries && !force) {
       return Promise.resolve(state.quickEntries)
     }
-    const session = rootState?.auth?.currentUser?.refreshToken
+    const session = rootState?.auth?.currentUser?.sessionId
     return axios.get('/api/me/quickEntries').then((response) => {
-      if (rootState?.auth && rootState.auth.currentUser?.refreshToken !== session) return []
+      if (rootState?.auth && rootState.auth.currentUser?.sessionId !== session) return []
       const data = response.data || []
       commit('CACHE_QUICK_ENTRIES', data)
       return data
@@ -154,9 +154,9 @@ export const actions = {
   },
   fetchStatsByVehicleId({ commit, state, rootState }, { vehicleId, force }) {
     // Do not serve cached private statistics after membership changes.
-    const session = rootState?.auth?.currentUser?.refreshToken
+    const session = rootState?.auth?.currentUser?.sessionId
     return axios.get(`/api/vehicles/${vehicleId}/stats`).then((response) => {
-      if (rootState?.auth && rootState.auth.currentUser?.refreshToken !== session) return []
+      if (rootState?.auth && rootState.auth.currentUser?.sessionId !== session) return []
       return response.data || []
     })
   },

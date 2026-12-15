@@ -211,3 +211,46 @@ func LogoutSession(refresh string) error {
 		return tx.Where("session_digest = ?", digest).Delete(&db.AuthAccessToken{}).Error
 	})
 }
+
+// RevokeBrowserSession revokes every presented browser session, including
+// a live access grant when its refresh cookie is missing or mismatched.
+// Cancel any pending OIDC login/link for the same browser in the same
+// transaction. Malformed credentials have no effect.
+func RevokeBrowserSession(refresh, access, flow string) error {
+	refreshDigest, hasRefresh := typedDigest(refresh, refreshPrefix)
+	accessDigest, hasAccess := typedDigest(access, accessPrefix)
+	hasFlow := len(flow) == 43
+	if !hasRefresh && !hasAccess && !hasFlow {
+		return nil
+	}
+	return db.DB.Transaction(func(tx *gorm.DB) error {
+		digests := make([]string, 0, 2)
+		if hasRefresh {
+			digests = append(digests, refreshDigest)
+		}
+		if hasAccess {
+			var grant db.AuthAccessToken
+			err := tx.Where("digest = ? AND julianday(expires_at) > julianday(?)",
+				accessDigest, time.Now().UTC()).Take(&grant).Error
+			if err == nil {
+				digests = append(digests, grant.SessionDigest)
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+		}
+		if len(digests) != 0 {
+			if err := tx.Where("digest IN ?", digests).Delete(&db.AuthSession{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("session_digest IN ?", digests).Delete(&db.AuthAccessToken{}).Error; err != nil {
+				return err
+			}
+		}
+		if hasFlow {
+			if err := tx.Where("browser_digest = ?", credentialDigest(flow)).Delete(&db.OIDCFlow{}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

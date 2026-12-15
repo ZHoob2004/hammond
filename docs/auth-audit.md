@@ -24,8 +24,15 @@ Access and refresh values remain opaque to the existing client. Refresh is absol
 
 ## Follow-up and limits
 
-- #6 will add provider discovery, authorization code + PKCE, state/nonce, issuer/subject links, local-role enforcement and secure browser session handling. Local sign-in remains available. The current local-storage client is not yet migrated to HttpOnly cookies.
-- Browser logout clears the local session even if offline; remote revocation requires the request to reach the server. Reusable refresh tokens are bearer credentials until revoked/expired.
+- #6 replaces JavaScript-stored browser credentials with HttpOnly cookies and adds optional OIDC discovery, code + PKCE, state/nonce and explicit issuer/subject links. Local API bearer login remains available. See [OIDC configuration](oidc.md).
+- Browser logout requires server confirmation because JavaScript cannot remove HttpOnly cookies. Reusable refresh tokens are bearer credentials until revoked/expired. Provider SSO is independent of the Hammond session.
 - Keep first-run setup reachable only by trusted operators until initialized; configure HTTPS and request rate limiting at the reverse proxy. This audit is not a complete dependency or penetration audit.
 - Clarkson compatibility with real installations is not verified by the synthetic CI fixture. Non-bcrypt legacy migration must be redesigned rather than silently assigning default passwords.
 - Existing API clients using JWT-specific decoding or attachment query tokens need to update; local account data and vehicle records are retained.
+
+
+## Final OIDC review
+
+The OIDC branch uses a fixed configured HTTPS origin, strict provider verification, browser-bound single-use authorization state, S256 PKCE, explicit/opt-in verified-email account linking, and current database roles and membership on every authenticated request. Browser logout and replacement revoke all presented live local sessions before clearing/replacing cookies and cancel pending OIDC flow state. A revocation error is reported without discarding the credentials necessary for a retry.
+
+The legacy Gin panic-recovery request dump and GORM interpolated SQL logging have been replaced with redacted diagnostics. Automatic router redirects and forwarded client-IP interpretation are disabled. This is application-level hardening, not a complete audit of the pinned legacy dependencies; keep the backend behind a TLS reverse proxy with rate limits. Provider-wide logout and live revalidation of the external provider session remain intentionally outside the current implementation.

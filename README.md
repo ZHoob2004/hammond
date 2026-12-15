@@ -151,9 +151,27 @@ Follow the link below to get a guide on how to build hammond from source.
 
 Hammond uses 256-bit random access and refresh credentials, with only SHA-256 digests stored in the database. The login and refresh JSON response fields are unchanged; tokens are opaque, not JWTs. Existing JWT sessions are invalidated on upgrade, so sign in again. The `JWT_SECRET` environment variable is no longer used and may be removed. Startup creates the session tables automatically.
 
-API clients should supply the access token in the `Authorization: Bearer <token>` header (the historical raw Authorization value is also supported). Refresh with `POST /api/refresh` and the refresh token in the JSON body; an expired access token is not required. Access grants expire after at most 72 hours and refresh sessions expire after 20 days, without sliding renewal. `POST /api/logout` with the refresh token revokes that session. Password changes and disabling a user revoke all their sessions. Passwords must be 8 to 72 UTF-8 bytes for new registrations and changes. Use HTTPS; the existing browser client still stores its credentials in local storage.
+API clients should supply the access token in the `Authorization: Bearer <token>` header (the historical raw Authorization value is also supported). Refresh with `POST /api/refresh` and the refresh token in the JSON body; an expired access token is not required. Access grants expire after at most 72 hours and refresh sessions expire after 20 days, without sliding renewal. `POST /api/logout` with the refresh token revokes that session. Password changes and disabling a user revoke all their sessions. Passwords must be 8 to 72 UTF-8 bytes for new registrations and changes. The browser uses host-only HttpOnly, Secure, SameSite=Lax cookies and a same-origin CSRF header. Existing browser sessions must sign in again when upgrading to this version. For a deliberately HTTP-only local installation, set `HAMMOND_INSECURE_HTTP=true`; this disables OIDC. Leave it unset behind an HTTPS reverse proxy.
 
 Vehicle records and imports require membership; vehicle settings, deletion and sharing require ownership. Administrators do not implicitly gain access to other users' vehicles or receipts. The user directory returns only IDs and names to non-administrators. Attachments are downloaded via an authenticated header; anonymous assets and URL query access tokens are no longer supported. See [authentication audit](docs/auth-audit.md) for the detailed policy and follow-up scope.
+
+### Optional OpenID Connect (Authelia)
+
+Local authentication works without an identity provider. To enable SSO, configure the following environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `HAMMOND_PUBLIC_URL` | Canonical HTTPS origin of Hammond, e.g. `https://hammond.example.com` |
+| `HAMMOND_OIDC_ENABLED` | `true` |
+| `HAMMOND_OIDC_ISSUER` | Exact OIDC issuer, e.g. `https://auth.example.com` |
+| `HAMMOND_OIDC_CLIENT_ID` | Registered client ID |
+| `HAMMOND_OIDC_CLIENT_SECRET` | Plain client secret, supplied via a secret/environment mechanism |
+| `HAMMOND_OIDC_LABEL` | Login button label (default `Authelia`) |
+| `HAMMOND_OIDC_AUTO_LINK` | `false` by default; `true` permits first-login linking by a trusted provider's verified email |
+| `HAMMOND_OIDC_AUTO_PROVISION` | `false` by default; `true` permits new verified-email users with USER role |
+| `HAMMOND_OIDC_TOKEN_AUTH_METHOD` | `client_secret_basic` (default) or `client_secret_post` |
+
+See [OIDC configuration and account linking](docs/oidc.md) for Authelia client registration, migration, testing and security details. No identity-provider role or group changes Hammond roles or vehicle ownership.
 
 ### Setup
 

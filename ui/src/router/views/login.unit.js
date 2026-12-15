@@ -1,6 +1,9 @@
 import Login from './login.vue'
+import axios from 'axios'
 import store from '@state/store'
 import { mountView, flush } from '../../../tests/unit/helpers'
+
+jest.mock('axios', () => ({ get: jest.fn(), post: jest.fn() }))
 
 jest.mock('@state/store', () => ({ __esModule: true, default: { dispatch: jest.fn() } }))
 
@@ -13,7 +16,11 @@ function create({ logIn, redirectFrom } = {}) {
   return { wrapper, push }
 }
 
-beforeEach(() => { store.dispatch.mockReset().mockResolvedValue({ id: 'test-user' }) })
+beforeEach(() => {
+  store.dispatch.mockReset().mockResolvedValue({ id: 'test-user' })
+  axios.get.mockReset().mockResolvedValue({ data: { enabled: false } })
+  axios.post.mockReset()
+})
 
 it.each([[undefined, { name: 'home' }], ['/settings?example=1', '/settings?example=1']])('redirects after a successful login (%s)', async (redirectFrom, destination) => {
   const logIn = jest.fn().mockResolvedValue({ token: 'test-token' })
@@ -38,5 +45,19 @@ it('renders the API login error and does not navigate', async () => {
   expect(wrapper.vm.tryingToLogIn).toBe(false)
   expect(push).not.toHaveBeenCalled()
   expect(store.dispatch).not.toHaveBeenCalled()
+  wrapper.destroy()
+})
+
+it('shows the provider sign-in control only when OIDC is configured', async () => {
+  axios.get.mockResolvedValueOnce({ data: { enabled: true, label: 'Authelia' } })
+  const { wrapper } = create({ logIn: jest.fn() })
+  await flush()
+  expect(axios.get).toHaveBeenCalledWith('/api/auth/oidc/config')
+  expect(wrapper.text()).toContain('Sign in with Authelia')
+  axios.post.mockRejectedValueOnce(new Error('Provider unavailable'))
+  await wrapper.vm.startOIDC()
+  expect(axios.post).toHaveBeenCalledWith('/api/auth/oidc/start', { returnTo: '/' })
+  expect(wrapper.vm.oidcPending).toBe(false)
+  expect(wrapper.vm.errorMessage).toContain('unavailable')
   wrapper.destroy()
 })

@@ -35,6 +35,20 @@
         "offerfuel": "Correct historical fuel units for this change",
         "offerodometer": "Correct historical odometer units for this change"
     },
+    "oidc": {
+        "signIn": "Sign in with {provider}",
+        "localFallback": "Or sign in with your local Hammond account below.",
+        "failed": "Single sign-on failed. Verify that your provider account is authorized and linked. If needed, sign in locally and link it in Settings.",
+        "unavailable": "The identity provider is unavailable. You can still sign in locally.",
+        "logoutFailed": "The server could not confirm logout. Retry when the server is reachable.",
+        "retryLogout": "Retry logout",
+        "account": "{provider} account",
+        "linked": "Your identity provider account is linked.",
+        "linkDescription": "Confirm your local password and sign in to your identity provider to link this account.",
+        "currentPassword": "Current local password",
+        "link": "Link account",
+        "linkFailed": "Account linking failed. Check your password, provider account and existing links."
+    },
     "attachment": {
         "previewUnavailable": "Attachment preview unavailable."
     },

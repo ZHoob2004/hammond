@@ -69,9 +69,9 @@ export const actions = {
 // switched. The email is stable across token refreshes.
 function loadMyAccount({ commit, rootState }) {
   const email = rootState?.auth?.currentUser?.email
-  const session = rootState?.auth?.currentUser?.refreshToken
+  const session = rootState?.auth?.currentUser?.sessionId
   const sameAccount = () => !rootState || (rootState.auth?.currentUser?.email === email &&
-    rootState.auth?.currentUser?.refreshToken === session)
+    rootState.auth?.currentUser?.sessionId === session)
   if (rootState && !email) return Promise.resolve(null)
   return axios.get('/api/me').then(response => {
     if (!sameAccount()) return null

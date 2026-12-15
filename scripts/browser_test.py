@@ -131,8 +131,7 @@ class BrowserRegression(unittest.TestCase):
         self.login()
         # The original smoke fixture contains only one economy observation.
         # Add a third fillup so this test can detect reversed rendered axes.
-        token = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")
-        headers = {"Authorization": token}
+        headers = {"X-Hammond-CSRF": "1"}
         me = self.page.request.get("/api/me", headers=headers).json()
         vehicles = self.page.request.get("/api/me/vehicles", headers=headers).json()
         vehicle = next(v for v in vehicles if v["registration"] == "CI-001")
@@ -191,8 +190,7 @@ class BrowserRegression(unittest.TestCase):
         self.login()
         # Fixed browser calendar avoids depending on the runner's current day.
         self.page.clock.set_fixed_time(datetime(2026, 12, 14, 12, tzinfo=timezone.utc))
-        token = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")
-        headers = {"Authorization": token}
+        headers = {"X-Hammond-CSRF": "1"}
         me = self.page.request.get("/api/me", headers=headers).json()
         created = self.page.request.post("/api/vehicles", headers=headers, data={
             "nickname": "Calendar test sedan", "registration": "CAL-001",
@@ -255,8 +253,7 @@ class BrowserRegression(unittest.TestCase):
 
     def test_07_vehicle_and_entry_distance_units(self):
         self.login()
-        token = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")
-        headers = {"Authorization": token}
+        headers = {"X-Hammond-CSRF": "1"}
         me = self.page.request.get("/api/me", headers=headers).json()
         created = self.page.request.post("/api/vehicles", headers=headers, data={
             "nickname": "Kilometre test", "registration": "DIST-001",
@@ -299,8 +296,7 @@ class BrowserRegression(unittest.TestCase):
             self.page.locator("form").first.locator('button[type="submit"]').click()
         self.page.reload()
         expect(selector).to_have_value("mpg")
-        token = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")
-        headers = {"Authorization": token}
+        headers = {"X-Hammond-CSRF": "1"}
         vehicles = self.page.request.get("/api/me/vehicles", headers=headers).json()
         first = next(v for v in vehicles if v["registration"] == "CI-001")
         second = next(v for v in vehicles if v["registration"] == "CAL-001")
@@ -337,7 +333,7 @@ class BrowserRegression(unittest.TestCase):
 
     def test_09_vehicle_owner_actions_and_edit(self):
         self.login()
-        headers = {"Authorization": self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")}
+        headers = {"X-Hammond-CSRF": "1"}
         owner = self.page.request.get("/api/me", headers=headers).json()
         created = self.page.request.post("/api/vehicles", headers=headers, data={
             "nickname": "Owner actions", "registration": "OWNER-001", "make": "Example",
@@ -410,7 +406,7 @@ class BrowserRegression(unittest.TestCase):
 
     def test_10_bulk_unit_editor(self):
         self.login()
-        headers = {"Authorization": self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")}
+        headers = {"X-Hammond-CSRF": "1"}
         me = self.page.request.get("/api/me", headers=headers).json()
         response = self.page.request.post("/api/vehicles", headers=headers, data={
             "nickname": "Bulk unit test", "registration": "BULK-001", "make": "Example",
@@ -529,7 +525,7 @@ class BrowserRegression(unittest.TestCase):
     def test_11_mobile_numeric_create_edit_and_receipt(self):
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.login()
-        headers = {"Authorization": self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")}
+        headers = {"X-Hammond-CSRF": "1"}
         response = self.page.request.post("/api/vehicles", headers=headers, data={
             "nickname": "Mobile entry", "registration": "MOBILE-001", "make": "Example",
             "model": "Hatchback", "fuelUnit": 2, "fuelType": 0, "distanceUnit": 1,
@@ -661,7 +657,7 @@ class BrowserRegression(unittest.TestCase):
     def test_12_weighted_economy_and_full_tank_preview(self):
         self.page.set_viewport_size({"width": 390, "height": 844})
         self.login()
-        headers = {"Authorization": self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser')).token")}
+        headers = {"X-Hammond-CSRF": "1"}
         user = self.page.request.get("/api/me", headers=headers).json()
         settings = {k: user[k] for k in ("currency", "distanceUnit", "dateFormat", "fuelEconomyFormat")}
         response = self.page.request.post("/api/me/settings", headers=headers, data={**settings, "fuelEconomyFormat": "mpg"})
@@ -749,22 +745,40 @@ class BrowserRegression(unittest.TestCase):
 
     def test_13_revoked_browser_session_and_no_query_tokens(self):
         self.login()
-        session = self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser'))")
-        headers = {"Authorization": session["token"]}
-        self.assertTrue(session["token"].startswith("ha_"))
-        self.assertTrue(session["refreshToken"].startswith("hr_"))
-        self.assertEqual(self.page.request.get("/api/me", headers={"Authorization": session["refreshToken"]}).status, 401)
-        self.assertEqual(self.page.request.get("/api/me?access_token=" + session["token"]).status, 401)
-        self.assertEqual(self.page.request.get("/api/assets/missing.txt").status, 404)
+        self.assertIsNone(self.page.evaluate("localStorage.getItem('auth.currentUser')"))
+        cookies = {c["name"]: c for c in self.context.cookies()}
+        access = cookies["hammond_access"]
+        refresh = cookies["hammond_refresh"]
+        for cookie in [access, refresh]:
+            self.assertTrue(cookie["httpOnly"])
+            self.assertEqual(cookie["sameSite"], "Lax")
+            self.assertNotIn(cookie["name"], self.page.evaluate("document.cookie"))
+        self.assertTrue(access["value"].startswith("ha_"))
+        self.assertTrue(refresh["value"].startswith("hr_"))
+        self.assertEqual(self.page.request.post("/api/settings", data={"currency": "USD", "distanceUnit": 0}).status, 403)
+        self.assertEqual(self.page.request.get("/api/me", headers={"Authorization": refresh["value"]}).status, 401)
+        # Use a separate cookie-free API context to test query-token rejection.
+        anon = self.playwright.request.new_context(base_url=BASE)
+        self.addCleanup(anon.dispose)
+        self.assertEqual(anon.get("/api/me?access_token=" + access["value"]).status, 401)
+        self.assertEqual(anon.get("/api/assets/missing.txt").status, 404)
+        config = anon.get("/api/auth/oidc/config").json()
+        self.assertFalse(config["enabled"])
+        self.page.reload()
+        expect(self.page.get_by_text("Your Vehicles", exact=True)).to_be_visible()
         self.page.goto("/quickEntries")
         for image in self.page.locator(".attachment-image img").all():
             expect(image).to_have_attribute("src", re.compile(r"^blob:"))
-        with self.page.expect_response(lambda r: r.url.endswith("/api/logout") and r.status == 204):
+        with self.page.expect_response(lambda r: r.url.endswith("/api/auth/browser/logout") and r.status == 204):
             self.page.get_by_text("Log out", exact=True).click()
         expect(self.page.locator('input[name="username"]')).to_be_visible()
-        self.assertIsNone(self.page.evaluate("JSON.parse(localStorage.getItem('auth.currentUser'))"))
-        self.assertEqual(self.page.request.get("/api/me", headers=headers).status, 401)
-        self.assertEqual(self.page.request.post("/api/refresh", data={"refreshToken": session["refreshToken"]}).status, 401)
+        self.assertEqual(self.page.get_by_role("button", name="Sign in with Authelia").count(), 0)
+        self.assertIsNone(self.page.evaluate("localStorage.getItem('auth.currentUser')"))
+        self.assertNotIn("hammond_access", {c["name"] for c in self.context.cookies()})
+        self.assertNotIn("hammond_refresh", {c["name"] for c in self.context.cookies()})
+        self.assertEqual(anon.get("/api/me", headers={"Authorization": access["value"]}).status, 401)
+        self.assertEqual(anon.post("/api/refresh", data={"refreshToken": refresh["value"]}).status, 401)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

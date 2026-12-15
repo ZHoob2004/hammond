@@ -32,54 +32,28 @@ const router = new VueRouter({
 })
 
 // Before each route evaluates...
-router.beforeEach((routeTo, routeFrom, next) => {
-  // If this isn't an initial page load...
-  if (routeFrom.name !== null) {
-    // Start the route progress bar.
-    NProgress.start()
+router.beforeEach(async (routeTo, routeFrom, next) => {
+  if (routeFrom.name !== null) NProgress.start()
+  if (routeFrom.name === null) {
+    try {
+      await store.dispatch('auth/systemInitialized')
+    } catch (_) {
+      // A failed status request is not evidence of an uninitialized DB.
+    }
   }
+  const authRequired = routeTo.matched.some(route => route.meta.authRequired)
+  if (!authRequired && routeTo.name !== 'login') return next()
+  if (routeTo.name === 'login' && routeTo.query.logoutError) return next()
+  if (!store.getters['auth/isInitialized']) return next({ name: 'initialize' })
 
-  // Check if auth is required on this route
-  // (including nested routes).
-  const authRequired = routeTo.matched.some((route) => route.meta.authRequired)
-
-  // If auth isn't required for the route, just continue.
-  if (!authRequired) return next()
-
-  // If auth is required and the user is logged in...
-  if (store.getters['auth/loggedIn']) {
-    // Validate the local user token...
-    return store.dispatch('auth/validate').then((validUser) => {
-      // Then continue if the token still represents a valid user,
-      // otherwise redirect to login.
-
-      if (!validUser) {
-        return redirectToLogin()
-      }
-      const rolesRequired = routeTo.matched.some((route) => route.meta.roles)
-
-      if (!rolesRequired) {
-        return next()
-      }
-
-      const roles = routeTo.matched.find((route) => route.meta.roles).meta.roles
-
-      roles.some((x) => x === validUser.role) ? next() : redirectToHome()
-    })
-  }
-
-  // If auth is required and the user is NOT currently logged in,
-  // redirect to login.
-  redirectToLogin()
-
-  function redirectToLogin() {
-    // Pass the original route to the login component
-    next({ name: 'login', query: { redirectFrom: routeTo.fullPath } })
-  }
-  function redirectToHome() {
-    // Pass the original route to the login component
-    next({ name: 'home', query: { redirectFrom: routeTo.fullPath } })
-  }
+  // A full reload or OIDC callback has no JavaScript auth state.
+  // Always validate the server-side cookie session before a protected route.
+  const validUser = await store.dispatch('auth/validate')
+  if (routeTo.name === 'login') return validUser ? next({ name: 'home' }) : next()
+  if (!validUser) return next({ name: 'login', query: { redirectFrom: routeTo.fullPath } })
+  const guarded = routeTo.matched.find(route => route.meta.roles)
+  if (guarded && !guarded.meta.roles.includes(validUser.role)) return next({ name: 'home' })
+  return next()
 })
 
 router.beforeResolve(async (routeTo, routeFrom, next) => {

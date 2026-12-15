@@ -19,6 +19,10 @@ func RegisterAnonController(router *gin.RouterGroup) {
 	// A refresh token must work after the access token has expired.
 	router.POST("/refresh", refresh)
 	router.POST("/logout", logout)
+	router.POST("/auth/browser/login", browserLogin)
+	router.POST("/auth/browser/session", browserSession)
+	router.POST("/auth/browser/logout", browserLogout)
+	registerOIDCRoutes(router)
 }
 
 func RegisterAuthController(router *gin.RouterGroup) {
@@ -80,25 +84,31 @@ func initializeSystem(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"success": true})
 }
 
-func userLogin(c *gin.Context) {
+func passwordSession(c *gin.Context) (models.LoginResponse, bool) {
 	var req models.LoginRequest
 	if err := c.ShouldBind(&req); err != nil {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
-		return
+		return models.LoginResponse{}, false
 	}
 	var user db.User
 	err := db.DB.Where("email = ? AND deleted_at IS NULL AND COALESCE(is_disabled, 0) = 0", strings.ToLower(req.Email)).Take(&user).Error
 	if err != nil || user.CheckPassword(req.Password) != nil {
 		c.JSON(http.StatusForbidden, common.NewError("login", errors.New("invalid credentials or disabled account")))
-		return
+		return models.LoginResponse{}, false
 	}
 	response, err := service.IssueSession(user)
 	if err != nil {
 		c.JSON(http.StatusForbidden, common.NewError("login", errors.New("unable to establish session")))
-		return
+		return models.LoginResponse{}, false
 	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, response)
+	return response, true
+}
+
+func userLogin(c *gin.Context) {
+	if response, ok := passwordSession(c); ok {
+		c.JSON(http.StatusOK, response)
+	}
 }
 
 type refreshRequest struct {
