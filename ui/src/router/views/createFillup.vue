@@ -239,6 +239,13 @@ export default {
       </div>
     </div>
     <form class="transaction-form" @submit.prevent="createFillup">
+      <b-field :label="$t('selectvehicle')">
+        <b-select v-model="selectedVehicle" :placeholder="$t('vehicle')" required expanded :disabled="fillup.id">
+          <option v-for="option in myVehicles" :key="option.id" :value="option">
+            {{ option.nickname }}
+          </option>
+        </b-select>
+      </b-field>
       <b-field :label="$t('odometer')" class="entry-addons">
         <p class="control">
           <b-select :value="fillupModel.distanceUnit" @input="changeDistanceUnit" required>
@@ -295,13 +302,6 @@ export default {
       </b-field>
       <div class="entry-context">
         <p class="entry-context-title">{{ $t('entry.context') }}</p>
-      <b-field :label="$t('selectvehicle')">
-        <b-select v-model="selectedVehicle" :placeholder="$t('vehicle')" required expanded :disabled="fillup.id">
-          <option v-for="option in myVehicles" :key="option.id" :value="option">
-            {{ option.nickname }}
-          </option>
-        </b-select>
-      </b-field>
       <b-field :label="$t('expenseby')">
         <b-select v-model="fillupModel.userId" :placeholder="$t('user')" required expanded :disabled="fillup.id">
           <option v-for="option in users" :key="option.userId" :value="option.userId">
@@ -338,8 +338,7 @@ export default {
       <b-field v-if="quickEntry">
         <b-switch v-model="processQuickEntry">{{ $t('markquickentryprocessed') }}</b-switch>
       </b-field>
-      <br />
-      <b-field>
+      <div class="entry-form-actions mt-4">
         <b-button
           tag="button"
           native-type="submit"
@@ -348,8 +347,8 @@ export default {
           expanded
           :loading="tryingToCreate"
         >{{ $t('save') }}</b-button>
-        <router-link class="button is-fullwidth mt-2" :to="'/vehicles/' + selectedVehicle.id">{{ $t('back') }}</router-link>
-      </b-field>
+        <router-link class="button" :to="'/vehicles/' + selectedVehicle.id">{{ $t('back') }}</router-link>
+      </div>
     </form>
   </Layout>
 </template>

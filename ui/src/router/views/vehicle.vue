@@ -298,7 +298,7 @@ export default {
 
 <template>
   <Layout>
-    <div class="columns box">
+    <div class="columns box vehicle-header">
       <div class="column is-one-half" :class="isMobile ? 'has-text-centered' : ''">
         <p class="title">{{ vehicle.nickname }} - {{ vehicle.registration }}</p>
         <p class="subtitle">
@@ -320,7 +320,7 @@ export default {
           </template>
         </p>
       </div>
-      <div :class="(!isMobile ? 'has-text-right ' : '') + 'column is-one-half buttons'">
+      <div :class="(!isMobile ? 'has-text-right buttons ' : '') + 'column is-one-half vehicle-actions'">
         <b-button type="is-primary" tag="router-link" :to="`/vehicles/${vehicle.id}/fillup`">{{ $t('addfillup') }}</b-button>
         <b-button type="is-primary" tag="router-link" :to="`/vehicles/${vehicle.id}/expense`">{{ $t('addexpense') }}</b-button>
         <b-button
@@ -346,7 +346,7 @@ export default {
         ></b-button>
       </div>
     </div>
-    <div v-for="(currencyLevel, index) in summaryObject" :key="index" class="level box">
+    <div v-for="(currencyLevel, index) in summaryObject" :key="index" class="level box mobile-summary">
       <div v-for="item in currencyLevel" :key="item.label" class="level-item has-text-centered">
         <div>
           <p class="heading">{{ item.label }}</p>
@@ -357,7 +357,7 @@ export default {
     <div class="box">
       <h1 class="title is-4">{{ $t('pastfillups') }}</h1>
 
-      <b-table :data="fillups" hoverable mobile-cards :detailed="isMobile" detail-key="id" paginated per-page="10">
+      <b-table :data="fillups" hoverable mobile-cards paginated per-page="10">
         <b-table-column v-slot="props" field="date" :label="$t('date')" :td-attrs="columnTdAttrs" sortable date>
           {{ formatDate(props.row.date) }}
         </b-table-column>
@@ -370,16 +370,16 @@ export default {
         <b-table-column
           v-slot="props"
           field="perUnitPrice"
-          :label="$t('per', { '0': $t('price'), '1': $t('unit.short.' + vehicle.fuelUnitDetail.key) })"
+          :label="$t('entry.unitprice')"
           :td-attrs="hiddenMobile"
           numeric
           sortable
         >
-          {{ `${formatCurrency(props.row.perUnitPrice, props.row.currency)}` }}
+          {{ formatCurrency(props.row.perUnitPrice, props.row.currency) }} / {{ $t('unit.short.' + props.row.fuelUnitDetail.key) }}
         </b-table-column>
         <b-table-column v-if="isMobile" v-slot="props" field="totalAmount" :label="$t('total')" :td-attrs="hiddenDesktop" sortable numeric>
-          {{ `${me.currency} ${props.row.totalAmount}` }} ({{ `${props.row.fuelQuantity} ${$t('unit.short.' + props.row.fuelUnitDetail.key)}` }} @
-          {{ `${me.currency} ${props.row.perUnitPrice}` }})
+          {{ formatCurrency(props.row.totalAmount, props.row.currency) }} ({{ props.row.fuelQuantity }} {{ $t('unit.short.' + props.row.fuelUnitDetail.key) }} @
+          {{ formatCurrency(props.row.perUnitPrice, props.row.currency) }})
         </b-table-column>
         <b-table-column v-if="!isMobile" v-slot="props" field="totalAmount" :label="$t('total')" :td-attrs="hiddenMobile" sortable numeric>
           {{ `${formatCurrency(props.row.totalAmount, props.row.currency)}` }}
@@ -387,7 +387,7 @@ export default {
         <b-table-column v-slot="props" width="20" field="isTankFull" :label="$t('fulltank')" :td-attrs="hiddenMobile">
           <b-icon pack="fas" :icon="props.row.isTankFull ? 'check' : 'times'" type="is-info"> </b-icon>
         </b-table-column>
-        <b-table-column v-slot="props" field="odoReading" :label="$t('odometer')" :td-attrs="hiddenMobile" numeric>
+        <b-table-column v-slot="props" field="odoReading" :label="$t('odometer')" :td-attrs="columnTdAttrs" numeric>
           {{ `${props.row.odoReading} ${$t('unit.short.' + distanceUnitKey(props.row.distanceUnit))}` }}
         </b-table-column>
         <b-table-column v-slot="props" field="fillingStation" :label="$t('gasstation')" :td-attrs="hiddenMobile">
@@ -400,25 +400,23 @@ export default {
           <b-button
             type="is-ghost"
             tag="router-link"
+            :title="$t('entry.editfillup')"
+            :aria-label="$t('entry.editfillup')"
             :to="{
               name: 'vehicle-edit-fillup',
-              props: { fillup: props.row, vehicle: vehicle },
-              params: { fillupId: props.row.id, id: vehicle.id },
+              params: { fillupId: props.row.id, vehicleId: vehicle.id },
             }"
           >
             <b-icon pack="fas" icon="edit" type="is-info"> </b-icon
           ></b-button>
           <b-button 
             type="is-ghost"
-            :title="$t('deletefillup')"
+            :title="$t('deletefillup')" :aria-label="$t('deletefillup')"
              @click="deleteFillup(props.row.id)">
             <b-icon pack="fas" icon="trash" type="is-danger"> </b-icon
           ></b-button>
         </b-table-column>
         <template v-slot:empty> {{ $t('nofillups') }}</template>
-        <template v-slot:detail="props">
-          <p>{{ props.row.id }}</p>
-        </template>
       </b-table>
     </div>
     <br />
@@ -433,7 +431,7 @@ export default {
           {{ `${props.row.expenseType}` }}
         </b-table-column>
 
-        <b-table-column v-slot="props" field="amount" :label="$t('total')" :td-attrs="hiddenMobile" sortable numeric>
+        <b-table-column v-slot="props" field="amount" :label="$t('total')" :td-attrs="columnTdAttrs" sortable numeric>
           {{ `${formatCurrency(props.row.amount, props.row.currency)}` }}
         </b-table-column>
 
@@ -448,15 +446,16 @@ export default {
           <b-button
             type="is-ghost"
             tag="router-link"
+            :title="$t('entry.editexpense')"
+            :aria-label="$t('entry.editexpense')"
             :to="{
               name: 'vehicle-edit-expense',
-              props: { expense: props.row, vehicle: vehicle },
-              params: { expenseId: props.row.id, id: vehicle.id },
+              params: { expenseId: props.row.id, vehicleId: vehicle.id },
             }"
           >
             <b-icon pack="fas" icon="edit" type="is-info"> </b-icon
           ></b-button>
-          <b-button type="is-ghost" :title="$t('deleteexpense')" @click="deleteExpense(props.row.id)">
+          <b-button type="is-ghost" :title="$t('deleteexpense')" :aria-label="$t('deleteexpense')" @click="deleteExpense(props.row.id)">
             <b-icon pack="fas" icon="trash" type="is-danger"> </b-icon
           ></b-button>
         </b-table-column>

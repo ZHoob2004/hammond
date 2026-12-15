@@ -43,8 +43,8 @@ export default {
     },
   },
   watch: {
-    vehicles(old, newOne) {
-      this.myVehicles = newOne
+    vehicles(vehicles) {
+      this.myVehicles = vehicles
     },
   },
   mounted() {
@@ -59,8 +59,8 @@ export default {
     formatDate(date) {
       return parseAndFormatDate(date)
     },
-    formatCurrency(number) {
-      return currencyFormatter.format(number, { code: this.me.currency })
+    formatCurrency(number, currency) {
+      return currencyFormatter.format(number, { code: currency || this.me.currency })
     },
   },
 }
@@ -96,10 +96,7 @@ export default {
         >
       </div>
     </b-notification>
-    <CreateQuickEntry />
-    <StatsWidget :user="me" />
-    <br />
-    <section>
+    <section class="home-vehicles">
       <div class="columns" :class="isMobile ? 'has-text-centered' : ''"
         ><div class="column is-three-quarters"> <h1 class="title">{{ $t('yourvehicles') }}</h1></div>
         <div class="column is-one-quarter buttons" :class="!isMobile ? 'has-text-right' : ''">
@@ -112,54 +109,69 @@ export default {
       <div v-if="myVehicles.length">
   <div v-for="chunk,index in chunkedVehicles" :key="index"  class="columns">
         <div v-for="vehicle in chunk" :key="vehicle.id" class="column is-4">
-          <b-collapse animation="slide" aria-id="contentIdForA11y3" class="card" :open="!isMobile">
+          <div class="card">
+          <b-collapse animation="slide" :aria-id="'vehicle-summary-' + vehicle.id" :open="!isMobile">
             <template v-slot:trigger="props">
-              <div class="card-header" role="button" aria-controls="contentIdForA11y3">
-                <div class="card-header-title">
-                  <div>{{ `${vehicle.nickname} - ${vehicle.registration}` }} </div>
-                </div>
-                <a class="card-header-icon">
-                  <b-icon :icon="props.open ? 'angle-down' : 'angle-up'"> </b-icon>
-                </a>
-              </div>
+              <button type="button" class="card-header vehicle-summary-toggle"
+                :aria-controls="'vehicle-summary-' + vehicle.id" :aria-expanded="String(props.open)">
+                <span class="card-header-title">{{ vehicle.nickname }} - {{ vehicle.registration }}</span>
+                <span class="card-header-icon">
+                  <b-icon :icon="props.open ? 'angle-down' : 'angle-up'"></b-icon>
+                </span>
+              </button>
             </template>
             <div v-if="vehicle.fillups.length" class="card-content">
               <div class="content">
-                <table class="table">
-                  <div class="columns">
-                    <div class="column is-one-third">{{ $t('lastfillup') }}</div>
-                    <div class="column"
-                      >{{ formatDate(vehicle.fillups[0].date) }} <br />
-                      {{ `${formatCurrency(vehicle.fillups[0].totalAmount)}` }} ({{
-                        `${vehicle.fillups[0].fuelQuantity} ${ $t('unit.short.' + vehicle.fillups[0].fuelUnitDetail.key) }`
-                      }}
-                      @ {{ `${formatCurrency(vehicle.fillups[0].perUnitPrice)}` }})</div
-                    >
-                  </div>
-
-                  <div class="columns">
-                    <div class="column is-one-third">{{ $t('odometer') }}</div>
-                    <div class="column">
-                      {{ formatVehicleOdometer(vehicle) }}
-                    </div>
-                  </div>
-                </table>
+                <dl class="vehicle-summary">
+                  <dt>{{ $t('lastfillup') }}</dt>
+                  <dd>{{ formatDate(vehicle.fillups[0].date) }}<br />
+                    {{ formatCurrency(vehicle.fillups[0].totalAmount, vehicle.fillups[0].currency) }}
+                    ({{ vehicle.fillups[0].fuelQuantity }} {{ $t('unit.short.' + vehicle.fillups[0].fuelUnitDetail.key) }}
+                    @ {{ formatCurrency(vehicle.fillups[0].perUnitPrice, vehicle.fillups[0].currency) }})
+                  </dd>
+                  <dt>{{ $t('odometer') }}</dt>
+                  <dd>{{ formatVehicleOdometer(vehicle) }}</dd>
+                </dl>
               </div>
             </div>
+          </b-collapse>
             <footer class="card-footer">
+              <router-link class="card-footer-item primary-entry" :to="`/vehicles/${vehicle.id}/fillup`">
+                {{ $t('addfillup') }}
+              </router-link>
+              <router-link class="card-footer-item primary-entry" :to="`/vehicles/${vehicle.id}/expense`">
+                {{ $t('addexpense') }}
+              </router-link>
               <router-link class="card-footer-item" :to="'/vehicles/' + vehicle.id">
                 {{ $t('details') }}
               </router-link>
-              <router-link class="card-footer-item" :to="`/vehicles/${vehicle.id}/fillup`">
-                {{ $t('addfillup') }} </router-link
-              ><router-link class="card-footer-item" :to="`/vehicles/${vehicle.id}/expense`">
-                {{ $t('addexpense') }}
-              </router-link>
             </footer>
-          </b-collapse>
+          </div>
         </div>
         </div>
       </div>
     </section>
+    <CreateQuickEntry class="mt-5" />
+    <StatsWidget :user="me" />
   </Layout>
 </template>
+
+<style scoped>
+.vehicle-summary-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.vehicle-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.vehicle-summary dd {
+  margin: 0;
+}
+</style>

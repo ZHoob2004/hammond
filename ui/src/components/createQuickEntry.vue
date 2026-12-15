@@ -65,7 +65,7 @@ export default {
 </script>
 
 <template>
-  <div class="section box">
+  <div class="box quick-entry-upload">
     <div class="columns">
       <div class="column is-two-thirds">
         <p class="title">{{ $tc('quickentry',1) }}</p>
@@ -73,7 +73,7 @@ export default {
           >{{ $t('quickentrydesc') }}</p
         ></div
       >
-      <div class="column is-one-third is-flex is-align-content-center">
+      <div class="column is-one-third">
         <form @submit.prevent="createQuickEntry">
           <div class="columns"
             ><div class="column">
@@ -97,7 +97,7 @@ export default {
               <b-button
                 tag="button"
                 native-type="submit"
-                :disabled="tryingToCreate"
+                :disabled="tryingToCreate || !file"
                 type="is-primary"
                 class="control"
               >
@@ -117,5 +117,22 @@ export default {
 }
 .file-name-mobile {
   max-width: 12em;
+}
+</style>
+
+<style scoped>
+.quick-entry-upload form, .quick-entry-upload .file-label {
+  max-width: 100%;
+  min-width: 0;
+}
+@media screen and (max-width: 768px) {
+  .quick-entry-upload .file-label, .quick-entry-upload .file-cta {
+    min-height: 44px;
+  }
+  .quick-entry-upload .file-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 </style>

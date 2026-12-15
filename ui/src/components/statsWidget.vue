@@ -138,7 +138,7 @@ export default {
         </b-select></div
       >
     </div>
-    <div v-for="(currencyLevel, index) in summaryObject" :key="index" class="level box">
+    <div v-for="(currencyLevel, index) in summaryObject" :key="index" class="level box mobile-summary">
       <div v-for="item in currencyLevel" :key="item.label" class="level-item has-text-centered">
         <div>
           <p class="heading">{{ item.label }}</p>
