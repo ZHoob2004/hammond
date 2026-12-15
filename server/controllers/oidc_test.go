@@ -182,6 +182,15 @@ func TestOIDCCodeFlowAndAccountLinking(t *testing.T) {
 	admin := jar{}
 	loginFailure := "/login?oidcError=1"
 
+	// A pending flow is canceled by logout, even if its former browser
+	// cookie is subsequently restored. No token exchange is permitted.
+	canceled := start(admin,"/auth/oidc/start",map[string]string{})
+	oldFlow := jar{flowCookieName():admin[flowCookieName()]}
+	beforeCancel := p.exchanges
+	call(admin,"POST","/auth/browser/logout",nil,204)
+	callback(oldFlow,canceled,loginFailure)
+	if p.exchanges != beforeCancel { t.Fatal("canceled flow contacted provider") }
+
 	// Disabled provisioning and a verified email matching a local user
 	// must both fail without an explicit issuer/subject link.
 	state := start(admin,"/auth/oidc/start",map[string]string{"returnTo":"/settings?example=1"})

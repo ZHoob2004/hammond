@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"hammond/db"
 	"hammond/internal/testfixture"
 )
 
@@ -88,5 +89,45 @@ func TestBrowserSessionCookiesAndCSRF(t *testing.T) {
 	t.Setenv("HAMMOND_OIDC_ISSUER", "http://provider.example.test")
 	call("POST", "/auth/oidc/start", map[string]string{}, nil, "1", origin, 503)
 	// Invalid provider configuration must not break local password auth.
-	call("POST", "/auth/browser/login", credentials, nil, "1", origin, 200)
+	login = call("POST", "/auth/browser/login", credentials, nil, "1", origin, 200)
+	readCookies := func(w *httptest.ResponseRecorder) (*http.Cookie, *http.Cookie) {
+		t.Helper()
+		var a, r *http.Cookie
+		for _, cookie := range w.Result().Cookies() {
+			switch cookie.Name {
+			case "__Host-hammond_access":
+				a = cookie
+			case "__Host-hammond_refresh":
+				r = cookie
+			}
+		}
+		if a == nil || r == nil { t.Fatal("missing login cookies") }
+		return a, r
+	}
+	access, refresh = readCookies(login)
+	// Even with a missing refresh cookie, replacing the browser session
+	// revokes the old access grant and its parent refresh session.
+	replacement := call("POST", "/auth/browser/login", credentials, []*http.Cookie{access}, "1", origin, 200)
+	h.request(t, "GET", "/me", access.Value, nil, 401)
+	h.request(t, "POST", "/refresh", "", map[string]string{"refreshToken": refresh.Value}, 401)
+	access, refresh = readCookies(replacement)
+	call("POST", "/auth/browser/logout", nil, []*http.Cookie{access}, "1", origin, 204)
+	h.request(t, "GET", "/me", access.Value, nil, 401)
+	h.request(t, "POST", "/refresh", "", map[string]string{"refreshToken": refresh.Value}, 401)
+
+	// A database failure must not destroy the browser's only means of
+	// retrying revocation. The response must not advertise logout success.
+	login = call("POST", "/auth/browser/login", credentials, nil, "1", origin, 200)
+	access, refresh = readCookies(login)
+	cookies = []*http.Cookie{access, refresh}
+	if err := db.DB.Exec("CREATE TRIGGER fail_session_revocation BEFORE DELETE ON auth_sessions BEGIN SELECT RAISE(ABORT, 'test revocation failure'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	failed := call("POST", "/auth/browser/logout", nil, cookies, "1", origin, 503)
+	if len(failed.Result().Cookies()) != 0 { t.Fatal("failed logout discarded retry credentials") }
+	call("GET", "/me", nil, cookies, "", "", 200)
+	if err := db.DB.Exec("DROP TRIGGER fail_session_revocation").Error; err != nil { t.Fatal(err) }
+	call("POST", "/auth/browser/logout", nil, cookies, "1", origin, 204)
+	h.request(t, "GET", "/me", access.Value, nil, 401)
+	h.request(t, "POST", "/refresh", "", map[string]string{"refreshToken": refresh.Value}, 401)
 }
