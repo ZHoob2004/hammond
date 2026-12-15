@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"crypto/subtle"
 	"errors"
 	"net/http"
 	"os"
@@ -30,13 +31,18 @@ func appInitialized(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "unable to determine initialization status"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"initialized": !canInitialize, "message": ""})
+	c.JSON(http.StatusOK, gin.H{"initialized": !canInitialize, "message": "",
+		"clarksonMigrationEnabled": canInitialize && clarksonEnabled()})
+}
+
+func clarksonEnabled() bool {
+	return os.Getenv("HAMMOND_ENABLE_CLARKSON_MIGRATION") == "true" && os.Getenv("HAMMOND_CLARKSON_DSN") != ""
 }
 
 func allowClarkson(c *gin.Context) bool {
 	// Legacy migration opens an operator-provided MySQL connection.
 	// Do not expose that first-run feature unless the operator opted in.
-	if os.Getenv("HAMMOND_ENABLE_CLARKSON_MIGRATION") != "true" {
+	if !clarksonEnabled() {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Clarkson migration is disabled"})
 		return false
 	}
@@ -59,6 +65,10 @@ func canMigrate(c *gin.Context) {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
 		return
 	}
+	if subtle.ConstantTimeCompare([]byte(req.Url), []byte(os.Getenv("HAMMOND_CLARKSON_DSN"))) != 1 {
+		forbidden(c)
+		return
+	}
 	ok, data, err := db.CanMigrate(req.Url)
 	message := ""
 	if err != nil {
@@ -76,6 +86,10 @@ func migrate(c *gin.Context) {
 	var req models.ClarksonMigrationModel
 	if err := c.ShouldBind(&req); err != nil {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(req.Url), []byte(os.Getenv("HAMMOND_CLARKSON_DSN"))) != 1 {
+		forbidden(c)
 		return
 	}
 	ok, err := db.MigrateClarkson(req.Url)

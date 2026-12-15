@@ -1,7 +1,13 @@
 package db
 
 import (
+	"errors"
+	"strings"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm/logger"
+	"gorm.io/gorm/clause"
 
 	"gorm.io/driver/mysql"
 
@@ -15,10 +21,16 @@ func CanMigrate(connectionString string) (bool, interface{}, error) {
 		return canInitialize, nil, err
 	}
 
-	cdb, err := gorm.Open(mysql.Open(connectionString), &gorm.Config{})
+	cdb, err := gorm.Open(mysql.Open(connectionString), &gorm.Config{Logger: logger.Discard})
 	if err != nil {
 		return false, nil, err
 	}
+
+	sqlDB, err := cdb.DB()
+	if err != nil {
+		return false, nil, err
+	}
+	defer sqlDB.Close()
 
 	var usersCount, vehiclesCount, fuelCount int64
 	tx := cdb.Table("Users").Count(&usersCount)
@@ -53,10 +65,15 @@ func MigrateClarkson(connectionString string) (bool, error) {
 	}
 
 	//dsn := "user:pass@tcp(127.0.0.1:3306)/dbname?charset=utf8mb4&parseTime=True&loc=Local"
-	cdb, err := gorm.Open(mysql.Open(connectionString), &gorm.Config{})
+	cdb, err := gorm.Open(mysql.Open(connectionString), &gorm.Config{Logger: logger.Discard})
 	if err != nil {
-		return false, nil
+		return false, err
 	}
+	sqlDB, err := cdb.DB()
+	if err != nil {
+		return false, err
+	}
+	defer sqlDB.Close()
 
 	/////Models
 	type CUser struct {
@@ -122,103 +139,115 @@ func MigrateClarkson(connectionString string) (bool, error) {
 		5: "CAD",
 	}
 
-	newUserIdsMap := make(map[string]User)
-	oldUserIdsMap := make(map[string]CUser)
-
 	var allUsers []CUser
-	cdb.Table("Users").Find(&allUsers)
-	for _, v := range allUsers {
-		role := USER
-		if v.Admin {
-			role = ADMIN
-		}
-		user := User{
-			Email:        v.Email,
-			Currency:     currencyMap[v.CurrencyUnit],
-			DistanceUnit: distanceUnitMap[v.DistanceUnit],
-			Role:         role,
-			Name:         v.Username,
-			DateFormat:   "MM/dd/yyyy",
-		}
-		user.SetPassword("hammond")
-		err = CreateUser(&user)
-		if err != nil {
-			return false, err
-		}
-
-		newUserIdsMap[v.ID] = user
-		oldUserIdsMap[v.ID] = v
-
-		if v.Admin {
-			setting := GetOrCreateSetting()
-			setting.Currency = user.Currency
-			setting.DistanceUnit = user.DistanceUnit
-			UpdateSettings(setting)
-		}
-	}
-
-	newVehicleIdsMap := make(map[string]Vehicle)
-	oldVehicleIdsMap := make(map[string]CVehicle)
-	vehicleUserMap := make(map[string]User)
 	var allVehicles []CVehicle
-	cdb.Table("Vehicles").Find(&allVehicles)
-	for _, model := range allVehicles {
-		vehicle := Vehicle{
-			Nickname:          model.Name,
-			Registration:      model.Registration,
-			Model:             model.Model,
-			Make:              model.Make,
-			YearOfManufacture: model.YearOfManufacture,
-			EngineSize:        float32(model.EngineSizeCC),
-			FuelUnit:          fuelUnitsMap[oldUserIdsMap[model.User].FuelUnit],
-			FuelType:          fuelTypeMap[model.FuelType],
-		}
-
-		tx := DB.Create(&vehicle)
-		if tx.Error != nil {
-			return false, tx.Error
-		}
-		association := UserVehicle{
-			UserID:    newUserIdsMap[model.User].ID,
-			VehicleID: vehicle.ID,
-			IsOwner:   true,
-		}
-		vehicleUserMap[vehicle.ID] = newUserIdsMap[model.User]
-		tx = DB.Create(&association)
-
-		if tx.Error != nil {
-			return false, err
-		}
-
-		newVehicleIdsMap[model.ID] = vehicle
-		oldVehicleIdsMap[model.ID] = model
-	}
-
 	var allFillups []CFuel
-	cdb.Table("Fuel").Find(&allFillups)
-	for _, model := range allFillups {
-		fillup := Fillup{
-			VehicleID:       newVehicleIdsMap[model.Vehicle].ID,
-			FuelUnit:        newVehicleIdsMap[model.Vehicle].FuelUnit,
-			FuelQuantity:    model.FuelAmount,
-			PerUnitPrice:    model.FuelUnitCost,
-			TotalAmount:     model.TotalCost,
-			OdoReading:      model.OdometerReading,
-			IsTankFull:      &model.FullTank,
-			HasMissedFillup: &model.MissedFillup,
-			Comments:        model.Notes,
-			UserID:          vehicleUserMap[newVehicleIdsMap[model.Vehicle].ID].ID,
-			Date:            model.Date,
-			Currency:        vehicleUserMap[newVehicleIdsMap[model.Vehicle].ID].Currency,
-			DistanceUnit:    vehicleUserMap[newVehicleIdsMap[model.Vehicle].ID].DistanceUnit,
-		}
-
-		tx := DB.Create(&fillup)
-		if tx.Error != nil {
-			return false, tx.Error
-		}
-
+	if err := cdb.Table("Users").Find(&allUsers).Error; err != nil {
+		return false, err
+	}
+	if err := cdb.Table("Vehicles").Find(&allVehicles).Error; err != nil {
+		return false, err
+	}
+	if err := cdb.Table("Fuel").Find(&allFillups).Error; err != nil {
+		return false, err
 	}
 
-	return true, nil
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Table("users").Count(&count).Error; err != nil {
+			return err
+		}
+		if count != 0 {
+			return ErrAlreadyInitialized
+		}
+		newUsers := make(map[string]User)
+		oldUsers := make(map[string]CUser)
+		var admin *User
+		for _, row := range allUsers {
+			// Preserve compatible hashes. Never set a shared or known
+			// default password on imported accounts.
+			cost, err := bcrypt.Cost([]byte(row.Password))
+			if err != nil || cost > 16 || len(row.Password) != 60 {
+				return errors.New("Clarkson account has an unsupported password hash")
+			}
+			role := USER
+			if row.Admin {
+				role = ADMIN
+			}
+			user := User{
+				Email: strings.ToLower(row.Email), Name: row.Username, Role: role,
+				Password: row.Password, Currency: currencyMap[row.CurrencyUnit],
+				DistanceUnit: distanceUnitMap[row.DistanceUnit], DateFormat: "MM/dd/yyyy",
+			}
+			if err := tx.Omit(clause.Associations).Create(&user).Error; err != nil {
+				return err
+			}
+			newUsers[row.ID], oldUsers[row.ID] = user, row
+			if row.Admin && admin == nil {
+				copy := user
+				admin = &copy
+			}
+		}
+		if admin == nil {
+			return errors.New("Clarkson database must contain an administrator")
+		}
+		var setting Setting
+		err := tx.First(&setting).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if setting.ID == "" {
+			if err := tx.Create(&setting).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Model(&Setting{}).Where("id = ?", setting.ID).
+			Updates(map[string]interface{}{"currency": admin.Currency, "distance_unit": admin.DistanceUnit}).Error; err != nil {
+			return err
+		}
+
+		newVehicles := make(map[string]Vehicle)
+		owners := make(map[string]User)
+		for _, row := range allVehicles {
+			owner, ok := newUsers[row.User]
+			if !ok {
+				return errors.New("Clarkson vehicle has no valid owner")
+			}
+			vehicle := Vehicle{
+				Nickname: row.Name, Registration: row.Registration, VIN: row.Vin,
+				Model: row.Model, Make: row.Make, YearOfManufacture: row.YearOfManufacture,
+				EngineSize: float32(row.EngineSizeCC), FuelUnit: fuelUnitsMap[oldUsers[row.User].FuelUnit],
+				FuelType: fuelTypeMap[row.FuelType],
+			}
+			if err := tx.Omit(clause.Associations).Create(&vehicle).Error; err != nil {
+				return err
+			}
+			if err := tx.Omit(clause.Associations).Create(&UserVehicle{
+				UserID: owner.ID, VehicleID: vehicle.ID, IsOwner: true,
+			}).Error; err != nil {
+				return err
+			}
+			newVehicles[row.ID], owners[row.ID] = vehicle, owner
+		}
+		for _, row := range allFillups {
+			vehicle, ok := newVehicles[row.Vehicle]
+			if !ok {
+				return errors.New("Clarkson fillup has no valid vehicle")
+			}
+			owner := owners[row.Vehicle]
+			fillup := Fillup{
+				VehicleID: vehicle.ID, FuelUnit: vehicle.FuelUnit,
+				FuelQuantity: row.FuelAmount, PerUnitPrice: row.FuelUnitCost,
+				TotalAmount: row.TotalCost, OdoReading: row.OdometerReading,
+				IsTankFull: &row.FullTank, HasMissedFillup: &row.MissedFillup,
+				Comments: row.Notes, UserID: owner.ID, Date: row.Date,
+				Currency: owner.Currency, DistanceUnit: owner.DistanceUnit,
+			}
+			if err := tx.Omit(clause.Associations).Create(&fillup).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return err == nil, err
 }

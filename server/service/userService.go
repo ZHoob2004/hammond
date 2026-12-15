@@ -55,7 +55,13 @@ func InitializeSystem(model *models.RegisterRequest) error {
 			return err
 		}
 		setting.Currency, setting.DistanceUnit = model.Currency, *model.DistanceUnit
-		if err := tx.Save(&setting).Error; err != nil {
+		if setting.ID == "" {
+			if err := tx.Create(&setting).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Model(&db.Setting{}).Where("id = ?", setting.ID).
+			Updates(map[string]interface{}{"currency": model.Currency, "distance_unit": *model.DistanceUnit}).Error; err != nil {
 			return err
 		}
 		return tx.Create(&user).Error
@@ -64,7 +70,14 @@ func InitializeSystem(model *models.RegisterRequest) error {
 
 func GetUserById(id string) (*db.User, error) {
 	var user db.User
-	err := db.DB.Preload("Vehicles").Where("users.id = ? AND users.deleted_at IS NULL", id).Take(&user).Error
+	err := activeUserQuery(db.DB.Model(&db.User{})).Where("users.id = ?", id).Take(&user).Error
+	if err != nil {
+		return &user, err
+	}
+	err = db.DB.Model(&db.Vehicle{}).Select("vehicles.*, user_vehicles.is_owner").
+		Joins("JOIN user_vehicles ON user_vehicles.vehicle_id = vehicles.id").
+		Where("user_vehicles.user_id = ? AND user_vehicles.deleted_at IS NULL AND vehicles.deleted_at IS NULL", id).
+		Find(&user.Vehicles).Error
 	return &user, err
 }
 

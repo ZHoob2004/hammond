@@ -176,7 +176,22 @@ func RefreshSession(refresh, existingAccess string) (models.LoginResponse, error
 	}
 	// A grant created concurrently with revocation is unusable because
 	// access authentication also requires its live parent session.
-	access, err := createAccessGrant(db.DB, session, now)
+	var access string
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := cleanupExpiredSessions(tx, now); err != nil {
+			return err
+		}
+		// Re-read the live session after acquiring the writer lock.
+		if err := tx.Where("digest = ? AND julianday(expires_at) > julianday(?)", digest, now).Take(&session).Error; err != nil {
+			return ErrInvalidSession
+		}
+		if err := activeUserQuery(tx.Model(&db.User{})).Where("users.id = ?", session.UserID).Take(&user).Error; err != nil {
+			return ErrInvalidSession
+		}
+		var err error
+		access, err = createAccessGrant(tx, session, now)
+		return err
+	})
 	if err != nil {
 		return response, err
 	}

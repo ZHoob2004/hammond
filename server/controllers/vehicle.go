@@ -79,7 +79,7 @@ func updateVehicle(c *gin.Context) {
 	var updateVehicleModel models.UpdateVehicleRequest
 	if err := c.ShouldBindUri(&searchByIdQuery); err == nil {
 		if err := c.ShouldBind(&updateVehicleModel); err == nil {
-			err := service.UpdateVehicle(searchByIdQuery.Id, updateVehicleModel)
+			err := service.UpdateVehicle(searchByIdQuery.Id, c.GetString("userId"), updateVehicleModel)
 			if err != nil {
 				c.JSON(http.StatusUnprocessableEntity, common.NewError("getVehicleById", err))
 				return
@@ -425,7 +425,7 @@ func deleteVehicle(c *gin.Context) {
 			c.JSON(http.StatusUnprocessableEntity, common.NewError("shareVehicle", errors.New("you are not allowed to delete this vehicle")))
 			return
 		}
-		err = service.DeleteVehicle(searchByIdQuery.Id)
+		err = service.DeleteVehicle(searchByIdQuery.Id, c.GetString("userId"))
 		if err != nil {
 			c.JSON(http.StatusUnprocessableEntity, common.NewError("shareVehicle", err))
 			return

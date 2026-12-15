@@ -8,6 +8,7 @@ import (
 	"hammond/db"
 	"hammond/models"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -26,18 +27,16 @@ func CreateVehicle(model models.CreateVehicleRequest, userId string) (*db.Vehicl
 		DistanceUnit:      model.DistanceUnit.Value,
 	}
 
-	tx := db.DB.Create(&vehicle)
-	if tx.Error != nil {
-		return nil, tx.Error
-	}
-	association := db.UserVehicle{
-		UserID:    userId,
-		VehicleID: vehicle.ID,
-		IsOwner:   true,
-	}
-	tx = db.DB.Create(&association)
-	if tx.Error != nil {
-		return nil, tx.Error
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Omit(clause.Associations).Create(&vehicle).Error; err != nil {
+			return err
+		}
+		return tx.Omit(clause.Associations).Create(&db.UserVehicle{
+			UserID: userId, VehicleID: vehicle.ID, IsOwner: true,
+		}).Error
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &vehicle, nil
 
@@ -50,18 +49,26 @@ func GetVehicleOwner(vehicleId string) (string, error) {
 func GetVehicleUsers(vehicleId string) (*[]db.UserVehicle, error) {
 	return db.GetVehicleUsers(vehicleId)
 }
-func CanDeleteVehicle(vehicleId, userId string) (bool, error) {
-	owner, err := db.GetVehicleOwner(vehicleId)
-	if err != nil {
-		return false, err
-	}
-	return owner == userId, nil
+func CanDeleteVehicle(vehicleID, userID string) (bool, error) {
+	return db.VehicleOwnedBy(db.DB, vehicleID, userID)
 }
 
-func DeleteVehicle(vehicleId string) error {
-	db.DeleteExpenseByVehicleId(vehicleId)
-	db.DeleteFillupByVehicleId(vehicleId)
-	return db.DeleteVehicleById(vehicleId)
+func DeleteVehicle(vehicleID, userID string) error {
+	return db.DB.Transaction(func(tx *gorm.DB) error {
+		ok, err := db.VehicleOwnedBy(tx, vehicleID, userID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("vehicle owner required")
+		}
+		for _, model := range []interface{}{&db.Expense{}, &db.Fillup{}, &db.VehicleAttachment{}, &db.UserVehicle{}} {
+			if err := tx.Where("vehicle_id = ?", vehicleID).Delete(model).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Where("id = ?", vehicleID).Delete(&db.Vehicle{}).Error
+	})
 }
 
 func ShareVehicle(vehicleID, ownerID, userID string) error {
@@ -103,28 +110,30 @@ func GetFillupById(fillupId string) (*db.Fillup, error) {
 func GetExpenseById(expenseId string) (*db.Expense, error) {
 	return db.GetExpenseById(expenseId)
 }
-func UpdateVehicle(vehicleID string, model models.UpdateVehicleRequest) error {
-	toUpdate, err := GetVehicleById(vehicleID)
-	if err != nil {
-		return err
+func UpdateVehicle(vehicleID, userID string, model models.UpdateVehicleRequest) error {
+	fields := map[string]interface{}{
+		"nickname": model.Nickname, "registration": model.Registration,
+		"vin": model.VIN, "model": model.Model, "make": model.Make,
+		"year_of_manufacture": model.YearOfManufacture, "engine_size": model.EngineSize,
+		"fuel_unit": *model.FuelUnit, "fuel_type": *model.FuelType,
 	}
-	//return db.DB.Model(&toUpdate).Updates(db.Vehicle{
-	toUpdate.Nickname = model.Nickname
-	toUpdate.Registration = model.Registration
-	toUpdate.VIN = model.VIN
-	toUpdate.Model = model.Model
-	toUpdate.Make = model.Make
-	toUpdate.YearOfManufacture = model.YearOfManufacture
-	toUpdate.EngineSize = model.EngineSize
-	toUpdate.FuelUnit = *model.FuelUnit
-	toUpdate.FuelType = *model.FuelType
 	if model.DistanceUnit.Present {
-		if model.DistanceUnit.Value != nil && !validDistanceUnit(*model.DistanceUnit.Value) { return fmt.Errorf("unsupported distance unit: %d", *model.DistanceUnit.Value) }
-		toUpdate.DistanceUnit = model.DistanceUnit.Value
+		if model.DistanceUnit.Value != nil && !validDistanceUnit(*model.DistanceUnit.Value) {
+			return fmt.Errorf("unsupported distance unit: %d", *model.DistanceUnit.Value)
+		}
+		fields["distance_unit"] = model.DistanceUnit.Value
 	}
-	//}).Error
-
-	return db.DB.Omit(clause.Associations).Save(toUpdate).Error
+	return db.DB.Transaction(func(tx *gorm.DB) error {
+		ok, err := db.VehicleOwnedBy(tx, vehicleID, userID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("vehicle owner required")
+		}
+		return tx.Model(&db.Vehicle{}).Omit(clause.Associations).
+			Where("id = ? AND deleted_at IS NULL", vehicleID).Updates(fields).Error
+	})
 }
 func GetAllVehicles() (*[]db.Vehicle, error) {
 	return db.GetAllVehicles("")
@@ -323,7 +332,7 @@ func GetVehicleAttachments(vehicleId string) (*[]db.Attachment, error) {
 }
 func GetDistinctFuelSubtypesForVehicle(vehicleId string) ([]string, error) {
 	var names []string
-	tx := db.DB.Model(&db.Fillup{}).Where("vehicle_id=? and fuel_sub_type is not null", vehicleId).Distinct().Pluck("fuel_sub_type", &names)
+	tx := db.DB.Model(&db.Fillup{}).Where("vehicle_id=? and fuel_sub_type is not null AND deleted_at IS NULL", vehicleId).Distinct().Pluck("fuel_sub_type", &names)
 	return names, tx.Error
 }
 

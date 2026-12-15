@@ -73,7 +73,7 @@ func GetAllVehicles(sorting string) (*[]Vehicle, error) {
 		sorting = "created_at desc"
 	}
 	var vehicles []Vehicle
-	result := DB.Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).Order(sorting).Find(&vehicles)
+	result := DB.Where("deleted_at IS NULL").Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).Order(sorting).Find(&vehicles)
 	return &vehicles, result.Error
 }
 
@@ -205,7 +205,7 @@ func GetUserVehicles(id string) (*[]Vehicle, error) {
 }
 func GetUserById(id string) (*User, error) {
 	var data User
-	result := DB.Preload(clause.Associations).First(&data, "id=? AND deleted_at IS NULL", id)
+	result := DB.First(&data, "id=? AND deleted_at IS NULL", id)
 	return &data, result.Error
 }
 // VehicleOwnedBy reports ownership for an active vehicle and active user
@@ -227,8 +227,25 @@ func VehicleOwnedBy(tx *gorm.DB, vehicleID, userID string) (bool, error) {
 
 func GetVehicleById(id string) (*Vehicle, error) {
 	var vehicle Vehicle
-	result := DB.Preload(clause.Associations).Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).First(&vehicle, "id=? AND deleted_at IS NULL", id)
-	return &vehicle, result.Error
+	result := DB.Preload("Fillups", orderedTransactions).Preload("Expenses", orderedTransactions).
+		First(&vehicle, "id=? AND deleted_at IS NULL", id)
+	if result.Error != nil {
+		return &vehicle, result.Error
+	}
+	// Return only the directory fields needed for sharing. Do not expose
+	// every driver's email, preferences or role through a vehicle object.
+	err := DB.Model(&User{}).Select("users.id, users.name").
+		Joins("JOIN user_vehicles ON user_vehicles.user_id = users.id").
+		Where("user_vehicles.vehicle_id = ? AND user_vehicles.deleted_at IS NULL AND users.deleted_at IS NULL", id).
+		Find(&vehicle.Users).Error
+	if err != nil {
+		return &vehicle, err
+	}
+	attachments, err := GetVehicleAttachments(id)
+	if err == nil {
+		vehicle.Attachments = *attachments
+	}
+	return &vehicle, err
 }
 func GetFillupById(id string) (*Fillup, error) {
 	var obj Fillup
@@ -261,13 +278,13 @@ func FindFillups(condition interface{}) (*[]Fillup, error) {
 func FindFillupsForDateRange(vehicleIds []string, start, end time.Time) (*[]Fillup, error) {
 
 	var model []Fillup
-	err := DB.Where("julianday(date) <= julianday(?) AND julianday(date) >= julianday(?) AND vehicle_id in ?", end, start, vehicleIds).Order(transactionOrder).Find(&model).Error
+	err := DB.Where("julianday(date) <= julianday(?) AND julianday(date) >= julianday(?) AND vehicle_id in ? AND deleted_at IS NULL", end, start, vehicleIds).Order(transactionOrder).Find(&model).Error
 	return &model, err
 }
 func FindExpensesForDateRange(vehicleIds []string, start, end time.Time) (*[]Expense, error) {
 
 	var model []Expense
-	err := DB.Where("julianday(date) <= julianday(?) AND julianday(date) >= julianday(?) AND vehicle_id in ?", end, start, vehicleIds).Order(transactionOrder).Find(&model).Error
+	err := DB.Where("julianday(date) <= julianday(?) AND julianday(date) >= julianday(?) AND vehicle_id in ? AND deleted_at IS NULL", end, start, vehicleIds).Order(transactionOrder).Find(&model).Error
 	return &model, err
 }
 
@@ -350,17 +367,14 @@ func GetAttachmentById(id string) (*Attachment, error) {
 	result := DB.Preload(clause.Associations).First(&entry, "id=? AND deleted_at IS NULL", id)
 	return &entry, result.Error
 }
-func GetVehicleAttachments(vehicleId string) (*[]Attachment, error) {
-	var attachments []Attachment
-	vehicle, err := GetVehicleById(vehicleId)
-	if err != nil {
-		return nil, err
-	}
-	err = DB.Debug().Model(vehicle).Select("attachments.*,vehicle_attachments.title").Preload("User").Association("Attachments").Find(&attachments)
-	if err != nil {
-		return nil, err
-	}
-	return &attachments, nil
+func GetVehicleAttachments(vehicleID string) (*[]Attachment, error) {
+	attachments := make([]Attachment, 0)
+	err := DB.Model(&Attachment{}).Select("attachments.*, vehicle_attachments.title").
+		Joins("JOIN vehicle_attachments ON vehicle_attachments.attachment_id = attachments.id").
+		Joins("JOIN vehicles ON vehicles.id = vehicle_attachments.vehicle_id").
+		Where("vehicle_attachments.vehicle_id = ? AND vehicle_attachments.deleted_at IS NULL AND attachments.deleted_at IS NULL AND vehicles.deleted_at IS NULL", vehicleID).
+		Find(&attachments).Error
+	return &attachments, err
 }
 func GeAlertById(id string) (*VehicleAlert, error) {
 	var alert VehicleAlert
