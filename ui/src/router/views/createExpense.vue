@@ -2,6 +2,7 @@
 import { latestOdometer, refreshLatestOdometer, changeEntryDistanceUnit } from '@utils/latest-odometer'
 import { vehicleDistanceUnit } from '@utils/distance-unit'
 import Layout from '@layouts/main.vue'
+import DecimalEntry from '@components/decimalEntry.vue'
 import QuickEntryDisplay from '@components/quickEntryDisplay.vue'
 import { mapState } from 'vuex'
 import axios from 'axios'
@@ -13,7 +14,7 @@ export default {
   page: {
     title: 'Create Expense',
   },
-  components: { Layout, QuickEntryDisplay },
+  components: { Layout, QuickEntryDisplay, DecimalEntry },
   props: {
     vehicle: {
       type: Object,
@@ -75,10 +76,8 @@ export default {
       this.fetchVehicleUsers()
       this.refreshOdometerDefault()
     },
-    quickEntry: function(newOne, old) {
-      if (old == null && newOne !== null) {
-        this.processQuickEntry = true
-      }
+    quickEntry(entry) {
+      this.processQuickEntry = !!entry
     },
   },
   mounted() {
@@ -93,6 +92,10 @@ export default {
     }
   },
   methods: {
+    entryError(error) {
+      const details = error.response?.data?.errors
+      return details ? Object.entries(details).map(([field, message]) => field + ': ' + message).join('; ') : error.message
+    },
     changeDistanceUnit(unit) {
       return changeEntryDistanceUnit(this, 'expenseModel', unit, !!this.expense.id)
     },
@@ -124,6 +127,7 @@ export default {
         .catch((err) => console.log(err))
     },
     createExpense() {
+      if (this.tryingToCreate) return
       this.tryingToCreate = true
       this.expenseModel.vehicleId = this.selectedVehicle.id
       //   this.expenseModel.userId = this.me.id
@@ -137,14 +141,14 @@ export default {
               type: 'is-success',
               duration: 3000,
             })
-            if (this.processQuickEntry) {
+            if (this.processQuickEntry && this.quickEntry) {
               store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {})
             }
           })
           .catch((ex) => {
             this.$buefy.toast.open({
               duration: 5000,
-              message: ex,
+              message: this.entryError(ex),
               position: 'is-bottom',
               type: 'is-danger',
             })
@@ -165,7 +169,7 @@ export default {
             this.expenseModel.userId = this.me.id
             this.odometerSuggestion = this.expenseModel.odoReading
             this.refreshOdometerDefault()
-            if (this.processQuickEntry) {
+            if (this.processQuickEntry && this.quickEntry) {
               store.dispatch('vehicles/setQuickEntryAsProcessed', { id: this.quickEntry.id }).then((data) => {
                 this.quickEntry = null
               })
@@ -174,7 +178,7 @@ export default {
           .catch((ex) => {
             this.$buefy.toast.open({
               duration: 5000,
-              message: ex,
+              message: this.entryError(ex),
               position: 'is-bottom',
               type: 'is-danger',
             })
@@ -192,16 +196,41 @@ export default {
   <Layout>
     <div class="columns">
       <div class="column is-two-thirds">
-        <h1 class="title">{{ $t('createexpense') }}</h1>
-        <h1 class="subtitle">
-          {{ [selectedVehicle.nickname, selectedVehicle.registration, selectedVehicle.make, selectedVehicle.model].join(' | ') }}
-        </h1>
+        <h1 class="title">{{ $t(expense.id ? 'entry.editexpense' : 'createexpense') }}</h1>
+        <p class="subtitle">{{ selectedVehicle.nickname }} - {{ selectedVehicle.registration }}</p>
       </div>
-      <div class="column is-one-thirds">
+      <div class="column is-one-third">
         <QuickEntryDisplay v-model="quickEntry" :user="user" />
       </div>
     </div>
-    <form @submit.prevent="createExpense">
+    <form class="transaction-form" @submit.prevent="createExpense">
+      <b-field :label="$t('odometer')" class="entry-addons">
+        <p class="control">
+          <b-select :value="expenseModel.distanceUnit" @input="changeDistanceUnit" required>
+            <option :value="0">{{ $t('unit.short.miles') }}</option>
+            <option :value="1">{{ $t('unit.short.kilometers') }}</option>
+          </b-select>
+        </p>
+        <p class="control is-expanded">
+          <input id="expense-odometer" v-model.number="expenseModel.odoReading" class="input" type="number"
+            inputmode="numeric" min="0" max="9007199254740991" step="1" :aria-label="$t('odometer')" required />
+        </p>
+      </b-field>
+      <b-field :label="$t('expensetype') + `*`">
+        <b-input v-model="expenseModel.expenseType" expanded required></b-input>
+      </b-field>
+
+      <b-field :label="$t('totalamountpaid')" class="entry-addons">
+        <p class="control">
+          <span class="button is-static">{{ me.currency }}</span>
+        </p>
+        <p class="control is-expanded">
+          <DecimalEntry id="expense-amount" v-model="expenseModel.amount" :aria-label="$t('totalamountpaid')" required />
+        </p>
+      </b-field>
+
+      <div class="entry-context">
+        <p class="entry-context-title">{{ $t('entry.context') }}</p>
       <b-field :label="$t('selectvehicle')">
         <b-select v-model="selectedVehicle" :placeholder="$t('vehicle')" required expanded :disabled="expense.id">
           <option v-for="option in myVehicles" :key="option.id" :value="option">
@@ -227,28 +256,9 @@ export default {
         </b-datepicker>
       </b-field>
       <b-field :label="$t('time')">
-        <input v-model="entryTime" class="input" type="time" step="1" required />
+        <input v-model="entryTime" class="input" type="time" step="1" :aria-label="$t('time')" required />
       </b-field>
-      <b-field :label="$t('expensetype') + `*`">
-        <b-input v-model="expenseModel.expenseType" expanded required></b-input>
-      </b-field>
-
-      <b-field :label="$t('totalamountpaid')">
-        <p class="control">
-          <span class="button is-static">{{ me.currency }}</span>
-        </p>
-        <b-input v-model.number="expenseModel.amount" type="number" min="0" expanded step=".001" required></b-input>
-      </b-field>
-      <b-field :label="$t('odometer')">
-        <p class="control">
-          <b-select :value="expenseModel.distanceUnit" @input="changeDistanceUnit" required>
-            <option :value="0">{{ $t('unit.short.miles') }}</option>
-            <option :value="1">{{ $t('unit.short.kilometers') }}</option>
-          </b-select>
-        </p>
-        <b-input v-model.number="expenseModel.odoReading" type="number" min="0" expanded required></b-input>
-      </b-field>
-
+      </div>
       <b-field>
         <b-switch v-model="showMore">{{ $t('fillmoredetails') }}</b-switch>
       </b-field>
@@ -257,12 +267,13 @@ export default {
           <b-input v-model="expenseModel.comments" type="textarea" expanded></b-input>
         </b-field>
       </fieldset>
-      <b-field>
-        <b-switch v-if="quickEntry" v-model="processQuickEntry">{{ $t('markquickentryprocessed') }}</b-switch>
+      <b-field v-if="quickEntry">
+        <b-switch v-model="processQuickEntry">{{ $t('markquickentryprocessed') }}</b-switch>
       </b-field>
       <br />
       <b-field>
-        <b-button tag="button" native-type="submit" :value="$t('save')" :disabled="tryingToCreate" type="is-primary" label="Create Expense" expanded/> 
+        <b-button tag="button" native-type="submit" :disabled="tryingToCreate" :loading="tryingToCreate" type="is-primary" expanded>{{ $t('save') }}</b-button>
+        <router-link class="button is-fullwidth mt-2" :to="'/vehicles/' + selectedVehicle.id">{{ $t('back') }}</router-link>
       </b-field>
     </form>
   </Layout>

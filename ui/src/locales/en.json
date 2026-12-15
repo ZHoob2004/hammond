@@ -35,6 +35,13 @@
         "offerfuel": "Correct historical fuel units for this change",
         "offerodometer": "Correct historical odometer units for this change"
     },
+    "entry": {
+        "editfillup": "Edit Fillup",
+        "editexpense": "Edit Expense",
+        "context": "Vehicle, driver and date",
+        "positive": "Enter a number greater than zero.",
+        "nonnegative": "Enter a valid non-negative number."
+    },
     "quickentry": "No Quick Entries | Quick Entry | Quick Entries",
     "statistics": "Statistics",
     "thisweek": "This week",

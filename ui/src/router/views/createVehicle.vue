@@ -1,5 +1,6 @@
 <script>
 import Layout from '@layouts/main.vue'
+import DecimalEntry from '@components/decimalEntry.vue'
 import { mapState } from 'vuex'
 import axios from 'axios'
 import store from '@state/store'
@@ -9,7 +10,7 @@ export default {
   page: {
     title: 'Create Vehicle',
   },
-  components: { Layout },
+  components: { Layout, DecimalEntry },
   props: {
     vehicle: {
       type: Object,
@@ -182,10 +183,10 @@ export default {
         <b-input v-model="vehicleModel.model" type="text" required expanded></b-input>
       </b-field>
       <b-field :label="$t('yearmanufacture') + `*`">
-        <b-input v-model.number="vehicleModel.yearOfManufacture" type="number" expanded number></b-input>
+        <input id="vehicle-year" v-model.number="vehicleModel.yearOfManufacture" class="input" type="number" inputmode="numeric" step="1" min="0" :aria-label="$t('yearmanufacture')" />
       </b-field>
       <b-field :label="$t('enginesize')">
-        <b-input v-model.number="vehicleModel.engineSize" type="number" expanded number></b-input>
+        <DecimalEntry id="vehicle-engine-size" v-model="vehicleModel.engineSize" :aria-label="$t('enginesize')" />
       </b-field>
 
       <br />
