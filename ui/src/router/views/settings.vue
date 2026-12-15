@@ -107,10 +107,15 @@ export default {
         })
         .then((data) => {
           this.$buefy.toast.open({
-            message: 'Password changed successfully. You will be logged out now.',
+            message: this.user.authMethod === 'proxy'
+              ? this.$t('proxy.passwordChanged') : 'Password changed successfully. You will be logged out now.',
             type: 'is-success',
             duration: 3000,
           })
+          if (this.user.authMethod === 'proxy') {
+            this.changePassModel = { old: '', new: '', renew: '' }
+            return
+          }
           this.$router
             .push({ name: 'logout' })
             .then((succ) => {
@@ -213,10 +218,15 @@ export default {
         </form>
       </div>
       <div class="column">
+        <div v-if="user.authMethod === 'proxy'" class="box">
+          <h1 class="subtitle">{{ $t('proxy.account') }}</h1>
+          <p>{{ $t('proxy.managed') }}</p>
+        </div>
         <div v-if="oidc && oidc.enabled" class="box">
           <h1 class="subtitle">{{ $t('oidc.account', { provider: oidc.label }) }}</h1>
           <p v-if="$route.query.oidcError" class="help is-danger" role="alert">{{ $t('oidc.linkFailed') }}</p>
           <p v-if="oidc.linked" class="has-text-success">{{ $t('oidc.linked') }}</p>
+          <p v-else-if="user.authMethod === 'proxy'">{{ $t('proxy.oidcLinkRoute') }}</p>
           <form v-else-if="oidc.canLink" @submit.prevent="linkOIDC">
             <p class="mb-3">{{ $t('oidc.linkDescription') }}</p>
             <b-field :label="$t('oidc.currentPassword')">
