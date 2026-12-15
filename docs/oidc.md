@@ -1,0 +1,60 @@
+# OpenID Connect / Authelia
+
+OIDC is optional. Local password login remains available, including when the provider is offline or misconfigured. Initialize Hammond with a local administrator before enabling SSO. Existing users should link their own provider identity rather than creating a second account.
+
+## Configuration
+
+Set the Hammond environment variables listed in the README. The issuer must exactly match the discovery document issuer. Both the issuer and the public Hammond origin must use HTTPS; the public URL must be an origin, with no path or query. Do not set HAMMOND_INSECURE_HTTP for a production or OIDC-enabled deployment. TLS can terminate at the reverse proxy. Hammond uses the configured public origin, never an untrusted forwarded host, to construct the callback.
+
+For example, register this confidential client under Authelia's existing identity_providers.oidc.clients configuration:
+
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: hammond
+        client_name: Hammond
+        client_secret: '<Authelia-compatible hash of the client secret>'
+        public: false
+        authorization_policy: two_factor
+        require_pkce: true
+        pkce_challenge_method: S256
+        redirect_uris:
+          - https://hammond.example.com/api/auth/oidc/callback
+        scopes:
+          - openid
+          - profile
+          - email
+        grant_types:
+          - authorization_code
+        response_types:
+          - code
+        token_endpoint_auth_method: client_secret_basic
+```
+
+Supply the original plaintext secret (not the Authelia-side hash) to Hammond using HAMMOND_OIDC_CLIENT_SECRET. Replace the example domains with your actual origins. Restrict the client's authorization policy to the users/groups permitted to use Hammond. For information about secret hashes and client properties see the [Authelia client configuration](https://www.authelia.com/configuration/identity-providers/openid-connect/clients/) and [integration reference](https://www.authelia.com/integration/openid-connect/introduction/). Standard asymmetric signing algorithms are supported; RS256 is the expected default.
+
+## Existing users and provisioning
+
+1. Sign in using your existing local email and password.
+2. Open Settings, locate the identity provider account panel, enter your current local password, and choose Link account.
+3. Authenticate to Authelia. On return, the link is saved against your existing Hammond user ID.
+4. Log out of Hammond, then sign in with Authelia.
+
+Identity is the exact verified issuer/subject pair. Changing the provider's email does not change the local account or its ownership. A verified email match alone never links an existing account. An identity cannot be linked to a second user or replace another identity for the same issuer/user pair. A link requires local password confirmation and the same live browser session throughout the flow. Administrators keep their local passwords for recovery.
+
+If HAMMOND_OIDC_AUTO_PROVISION=true, an otherwise unknown identity with a verified, unused email can create a new ordinary USER account after an active local administrator exists. No password is installed for these users. Provider roles/groups do not elevate application permissions. Disabled and deleted linked users cannot sign in, and a matching deleted email is not reused. With provisioning disabled, only linked accounts sign in via OIDC. Use the normal admin user list to disable unwanted accounts. Changing an issuer or provider subject requires deliberate account recovery; this version does not include an unlink/relink administration interface.
+
+## Session handling
+
+The browser stores no bearer credentials in JavaScript storage. Local and OIDC login set host-only HttpOnly Secure SameSite=Lax access and refresh cookies. Cookie-authenticated mutations require the custom same-origin CSRF header. API clients can still use POST /api/login and the existing raw/Bearer Authorization header contract; no OIDC provider token is accepted as a Hammond credential. Browser session expiry and revocation use the #9 database session implementation.
+
+The OIDC flow uses discovery, authorization code, S256 PKCE, single-use state, a separate browser binding cookie, nonce, issuer/audience/authorized-party/time and signature validation using go-oidc, and at_hash validation when present. Provider credentials are discarded after the exchange. State transactions expire after 10 minutes. Access and refresh cookies retain the application's existing maximum 72-hour/20-day server-side lifetimes. The refresh session cannot be extended by navigation.
+
+Hammond logout revokes its local session and clears cookies. It intentionally does not log out the provider's global SSO session, which may be shared with other applications; a subsequent OIDC sign-in can reuse that provider session. Provider-wide/back-channel logout is not implemented. Local account disabling revokes local sessions independently of Authelia.
+
+## Testing and upgrade
+
+Startup adds OIDC identity/flow tables without replacing existing accounts or vehicles. Existing browser users sign in again after the cookie transition. For non-OIDC testing on HTTP, explicitly set HAMMOND_INSECURE_HTTP=true. The production image CI uses that opt-in on loopback; Go tests use a local TLS provider with a real RSA signing key and discovery/JWKS/token endpoints to validate the code flow and failure cases. A real Authelia deployment is the remaining interoperability test.
+
+When validating a live deployment, test local login with Authelia stopped, linking an existing account, unchanged owner/admin privileges, OIDC logout, disabled-user rejection, and optional verified-email provisioning. Do not expose first-run initialization publicly before creating the local administrator.

@@ -8,18 +8,17 @@ jest.mock('axios', () => ({
 }))
 
 const user = {
-  name: 'Example user', email: 'admin@example.test', role: 'ADMIN',
-  token: 'example-access-token', refreshToken: 'example-refresh-token',
+  name: 'Example user', email: 'admin@example.test', role: 'ADMIN', sessionId: 'cache-id',
 }
 
-describe('current authentication API contract', () => {
+describe('cookie-based browser authentication', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     localStorage.clear()
-    axios.defaults.headers.common.Authorization = ''
+    delete axios.defaults.headers.common.Authorization
   })
 
-  it('posts email/password to /api/login and commits the returned user', async () => {
+  it('posts credentials to browser login and loads account resources', async () => {
     axios.post.mockResolvedValue({ data: user })
     const commit = jest.fn()
     const dispatch = jest.fn()
@@ -27,7 +26,7 @@ describe('current authentication API contract', () => {
       { commit, dispatch, getters: { loggedIn: false } },
       { username: user.email, password: 'test-password' }
     )
-    expect(axios.post).toHaveBeenCalledWith('/api/login', { email: user.email, password: 'test-password' })
+    expect(axios.post).toHaveBeenCalledWith('/api/auth/browser/login', { email: user.email, password: 'test-password' })
     expect(commit).toHaveBeenCalledWith('users/CACHE_MY_USER', null, { root: true })
     expect(commit).toHaveBeenCalledWith('SET_CURRENT_USER', user)
     expect(dispatch).toHaveBeenCalledWith('vehicles/fetchMasters', null, { root: true })
@@ -43,34 +42,32 @@ describe('current authentication API contract', () => {
     expect(commit).not.toHaveBeenCalled()
   })
 
-  it('refreshes through the current API using the refresh token', async () => {
-    const refreshed = { ...user, token: 'new-token' }
-    axios.post.mockResolvedValue({ data: refreshed })
-    const commit = jest.fn()
-    expect(await actions.validate({ state: { currentUser: user }, commit })).toEqual(refreshed)
-    expect(axios.post).toHaveBeenCalledWith('/api/refresh', { refreshToken: user.refreshToken })
-    expect(commit).toHaveBeenCalledWith('SET_CURRENT_USER', refreshed)
+  it('validates a session after full reload without JavaScript credentials', async () => {
+    const state = { currentUser: null, revision: 0 }
+    axios.post.mockResolvedValue({ data: user })
+    const commit = jest.fn((name, value) => { if (mutations[name]) mutations[name](state, value) })
+    expect(await actions.validate({ state, commit, dispatch: jest.fn() })).toEqual(user)
+    expect(axios.post).toHaveBeenCalledWith('/api/auth/browser/session', {})
+    expect(commit).toHaveBeenCalledWith('SET_CURRENT_USER', user)
+    expect(state.currentUser).toEqual(user)
   })
 
-  it('clears invalid sessions and avoids refreshing absent sessions', async () => {
+  it('clears invalid sessions and account caches', async () => {
     const commit = jest.fn()
-    expect(await actions.validate({ state: { currentUser: null }, commit })).toBeNull()
-    expect(axios.post).not.toHaveBeenCalled()
     axios.post.mockRejectedValue(new Error('Unauthorized'))
-    await actions.validate({ state: { currentUser: user }, commit })
+    expect(await actions.validate({ state: { currentUser: user }, commit })).toBeNull()
     expect(commit).toHaveBeenCalledWith('SET_CURRENT_USER', null)
     expect(commit).toHaveBeenCalledWith('users/CACHE_MY_USER', null, { root: true })
   })
 
-  it('persists and removes user state and the authorization header', () => {
+  it('keeps only profile metadata in memory, even if a response contains credentials', () => {
     const state = { currentUser: null }
-    mutations.SET_CURRENT_USER(state, user)
+    mutations.SET_CURRENT_USER(state, { ...user, token: 'unexpected-token', refreshToken: 'unexpected-refresh' })
     expect(getters.loggedIn(state)).toBe(true)
-    expect(JSON.parse(localStorage.getItem('auth.currentUser'))).toEqual(user)
-    expect(axios.defaults.headers.common.Authorization).toBe(user.token)
+    expect(state.currentUser).toEqual(user)
+    expect(localStorage.getItem('auth.currentUser')).toBeNull()
+    expect(axios.defaults.headers.common.Authorization).toBeUndefined()
     mutations.SET_CURRENT_USER(state, null)
     expect(getters.loggedIn(state)).toBe(false)
-    expect(JSON.parse(localStorage.getItem('auth.currentUser'))).toBeNull()
-    expect(axios.defaults.headers.common.Authorization).toBe('')
   })
 })

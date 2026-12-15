@@ -93,6 +93,7 @@ export default {
     </b-notification>
     <b-notification v-if="$route.query.logoutError" type="is-danger" :closable="false" role="alert">
       {{ $t('oidc.logoutFailed') }}
+      <router-link :to="{ name: 'logout' }">{{ $t('oidc.retryLogout') }}</router-link>
     </b-notification>
     <div v-if="oidc && oidc.enabled" class="box">
       <b-button type="is-primary" expanded :loading="oidcPending" :disabled="tryingToLogIn" @click="startOIDC">

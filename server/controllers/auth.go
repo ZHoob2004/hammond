@@ -86,7 +86,7 @@ func initializeSystem(c *gin.Context) {
 
 func passwordSession(c *gin.Context) (models.LoginResponse, bool) {
 	var req models.LoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := c.ShouldBind(&req); err != nil {
 		c.JSON(http.StatusUnprocessableEntity, common.NewValidatorError(err))
 		return models.LoginResponse{}, false
 	}

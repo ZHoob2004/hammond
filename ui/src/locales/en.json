@@ -41,6 +41,7 @@
         "failed": "Single sign-on failed. If you already have a Hammond account, sign in locally and link it in Settings.",
         "unavailable": "The identity provider is unavailable. You can still sign in locally.",
         "logoutFailed": "The server could not confirm logout. Retry when the server is reachable.",
+        "retryLogout": "Retry logout",
         "account": "{provider} account",
         "linked": "Your identity provider account is linked.",
         "linkDescription": "Confirm your local password and sign in to your identity provider to link this account.",

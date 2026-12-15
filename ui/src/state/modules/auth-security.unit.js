@@ -6,7 +6,7 @@ jest.mock('axios', () => ({
   post: jest.fn(), get: jest.fn(), defaults: { headers: { common: {} } },
 }))
 
-const account = { email: 'owner@example.test', token: 'access', refreshToken: 'refresh' }
+const account = { email: 'owner@example.test', sessionId: 'refresh' }
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -18,7 +18,7 @@ it('clears the local session and revokes the refresh credential on logout', asyn
   const commit = jest.fn((name, value) => { if (mutations[name]) mutations[name](state, value) })
   axios.post.mockResolvedValueOnce({ data: null })
   await actions.logOut({ state, commit })
-  expect(axios.post).toHaveBeenCalledWith('/api/logout', { refreshToken: 'refresh' })
+  expect(axios.post).toHaveBeenCalledWith('/api/auth/browser/logout', {})
   expect(state.currentUser).toBeNull()
   expect(commit).toHaveBeenCalledWith('vehicles/CLEAR_ACCOUNT_CACHE', null, { root: true })
 })
@@ -29,11 +29,11 @@ it('ignores a refresh response arriving after logout or account switch', async (
   let resolve
   axios.post.mockImplementationOnce(() => new Promise(r => { resolve = r }))
   const pending = actions.validate({ state, commit })
-  state.currentUser = { ...account, refreshToken: 'different-session' }
-  resolve({ data: { ...account, token: 'new-access' } })
-  expect(await pending).toBeNull()
+  mutations.SET_CURRENT_USER(state, { ...account, sessionId: 'different-session' })
+  resolve({ data: account })
+  expect((await pending).sessionId).toBe('different-session')
   expect(commit).not.toHaveBeenCalled()
-  expect(state.currentUser.refreshToken).toBe('different-session')
+  expect(state.currentUser.sessionId).toBe('different-session')
 })
 
 it('discards private list responses arriving after session change', async () => {
