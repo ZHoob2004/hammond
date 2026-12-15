@@ -99,46 +99,98 @@ func GetVehicleUsers(vehicleId string) (*[]UserVehicle, error) {
 	return &mapping, nil
 }
 
-func ShareVehicle(vehicleId, userId string) error {
-	var mapping UserVehicle
-
-	tx := DB.Where("vehicle_id = ? AND user_id = ?", vehicleId, userId).First(&mapping)
-
-	if errors.Is(tx.Error, gorm.ErrRecordNotFound) {
-		newMapping := UserVehicle{
-			UserID:    userId,
-			VehicleID: vehicleId,
-			IsOwner:   false,
+func ShareVehicle(vehicleID, ownerID, userID string) error {
+	return DB.Transaction(func(tx *gorm.DB) error {
+		// Acquire the writer before checking ownership. The update is
+		// intentionally a no-op for already-shared users.
+		if err := tx.Exec("UPDATE vehicles SET id = id WHERE id = ? AND deleted_at IS NULL", vehicleID).Error; err != nil {
+			return err
 		}
-		tx = DB.Create(&newMapping)
-		return tx.Error
-	}
-	return nil
-}
-func TransferVehicle(vehicleId, ownerId, newUserID string) error {
-
-	tx := DB.Model(&UserVehicle{}).Where("vehicle_id = ? AND user_id = ?", vehicleId, ownerId).Update("is_owner", false)
-	if tx.Error != nil {
-		return tx.Error
-	}
-	tx = DB.Model(&UserVehicle{}).Where("vehicle_id = ? AND user_id = ?", vehicleId, newUserID).Update("is_owner", true)
-
-	return tx.Error
-}
-
-func UnshareVehicle(vehicleId, userId string) error {
-	var mapping UserVehicle
-
-	tx := DB.Where("vehicle_id = ? AND user_id = ?", vehicleId, userId).First(&mapping)
-
-	if errors.Is(tx.Error, gorm.ErrRecordNotFound) {
+		ok, err := VehicleOwnedBy(tx, vehicleID, ownerID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("vehicle owner required")
+		}
+		var count int64
+		if err := tx.Model(&User{}).Where("id = ? AND deleted_at IS NULL AND COALESCE(is_disabled, 0) = 0", userID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != 1 {
+			return errors.New("active target account required")
+		}
+		var mapping UserVehicle
+		err = tx.Where("vehicle_id = ? AND user_id = ?", vehicleID, userID).First(&mapping).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return tx.Omit(clause.Associations).Create(&UserVehicle{UserID: userID, VehicleID: vehicleID}).Error
+		}
+		if err != nil {
+			return err
+		}
+		if mapping.DeletedAt != nil {
+			return tx.Model(&UserVehicle{}).Where("id = ?", mapping.ID).
+				Updates(map[string]interface{}{"deleted_at": nil, "is_owner": false}).Error
+		}
 		return nil
-	}
-	if mapping.IsOwner {
-		return fmt.Errorf("cannot unshare owner")
-	}
-	result := DB.Where("id=?", mapping.ID).Delete(&UserVehicle{})
-	return result.Error
+	})
+}
+func TransferVehicle(vehicleID, ownerID, newUserID string) error {
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("UPDATE vehicles SET id = id WHERE id = ? AND deleted_at IS NULL", vehicleID).Error; err != nil {
+			return err
+		}
+		ok, err := VehicleOwnedBy(tx, vehicleID, ownerID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("vehicle owner required")
+		}
+		if ownerID == newUserID {
+			return nil
+		}
+		ok, err = VehicleAccessibleBy(tx, vehicleID, newUserID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("target must be an active shared driver")
+		}
+		demote := tx.Model(&UserVehicle{}).
+			Where("vehicle_id = ? AND user_id = ? AND is_owner = ? AND deleted_at IS NULL", vehicleID, ownerID, true).
+			Update("is_owner", false)
+		if demote.Error != nil || demote.RowsAffected != 1 {
+			return errors.New("unable to update previous owner")
+		}
+		promote := tx.Model(&UserVehicle{}).
+			Where("vehicle_id = ? AND user_id = ? AND deleted_at IS NULL", vehicleID, newUserID).
+			Update("is_owner", true)
+		if promote.Error != nil || promote.RowsAffected != 1 {
+			return errors.New("unable to update new owner")
+		}
+		return nil
+	})
+}
+
+func UnshareVehicle(vehicleID, ownerID, userID string) error {
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("UPDATE vehicles SET id = id WHERE id = ? AND deleted_at IS NULL", vehicleID).Error; err != nil {
+			return err
+		}
+		ok, err := VehicleOwnedBy(tx, vehicleID, ownerID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("vehicle owner required")
+		}
+		if ownerID == userID {
+			return errors.New("cannot unshare owner")
+		}
+		return tx.Where("vehicle_id = ? AND user_id = ? AND is_owner = ? AND deleted_at IS NULL", vehicleID, userID, false).
+			Delete(&UserVehicle{}).Error
+	})
 }
 
 func GetUserVehicles(id string) (*[]Vehicle, error) {

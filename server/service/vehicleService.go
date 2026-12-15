@@ -64,22 +64,14 @@ func DeleteVehicle(vehicleId string) error {
 	return db.DeleteVehicleById(vehicleId)
 }
 
-func ShareVehicle(vehicleId, userId string) error {
-	return db.ShareVehicle(vehicleId, userId)
+func ShareVehicle(vehicleID, ownerID, userID string) error {
+	return db.ShareVehicle(vehicleID, ownerID, userID)
 }
-func TransferVehicle(vehicleId, ownerId, newUserID string) error {
-	vehicleOwnerId, err := GetVehicleOwner(vehicleId)
-	if err != nil {
-		return err
-	}
-	if vehicleOwnerId != ownerId {
-		return fmt.Errorf("Only vehicle owner can transfer the vehicle")
-	}
-
-	return db.TransferVehicle(vehicleId, ownerId, newUserID)
+func TransferVehicle(vehicleID, ownerID, newUserID string) error {
+	return db.TransferVehicle(vehicleID, ownerID, newUserID)
 }
-func UnshareVehicle(vehicleId, userId string) error {
-	return db.UnshareVehicle(vehicleId, userId)
+func UnshareVehicle(vehicleID, ownerID, userID string) error {
+	return db.UnshareVehicle(vehicleID, ownerID, userID)
 }
 
 func GetVehicleById(vehicleID string) (*db.Vehicle, error) {
