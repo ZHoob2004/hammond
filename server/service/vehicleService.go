@@ -269,10 +269,13 @@ func UpdateFillup(fillupId string, model models.UpdateFillupRequest) error {
 		FuelSubType:     model.FuelSubType,
 		Date:            model.Date,
 		}).Error; err != nil { return err }
+		// GORM struct updates omit zero-valued enums (litres).
+		// Include the explicitly supplied fuel unit even when it is zero.
+		fields := map[string]interface{}{"fuel_unit": *model.FuelUnit}
 		if model.DistanceUnit != nil {
-			return tx.Model(&toUpdate).Update("distance_unit", unit).Error
+			fields["distance_unit"] = unit
 		}
-		return nil
+		return tx.Model(&toUpdate).Updates(fields).Error
 	})
 }
 
@@ -295,10 +298,13 @@ func UpdateExpense(fillupId string, model models.UpdateExpenseRequest) error {
 		UserID:      model.UserID,
 		Date:        model.Date,
 		}).Error; err != nil { return err }
+		// Expense forms allow zero amount and zero/no odometer reading.
+		// Struct updates omit these valid values, so persist them explicitly.
+		fields := map[string]interface{}{"amount": model.Amount, "odo_reading": model.OdoReading}
 		if model.DistanceUnit != nil {
-			return tx.Model(&toUpdate).Update("distance_unit", unit).Error
+			fields["distance_unit"] = unit
 		}
-		return nil
+		return tx.Model(&toUpdate).Updates(fields).Error
 	})
 }
 

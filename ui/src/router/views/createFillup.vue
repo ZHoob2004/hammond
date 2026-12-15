@@ -34,9 +34,8 @@ export default {
     return {
       authError: null,
       tryingToCreate: false,
-      showMore: false,
+      showMore: !!(this.fillup.comments || this.fillup.fillingStation),
       quickEntry: null,
-      myVehicles: [],
       users: [],
       fuelSubTypes: [],
       selectedVehicle: this.vehicle,
@@ -69,6 +68,11 @@ export default {
     },
     ...mapState('users', ['me']),
     ...mapState('vehicles', ['fuelUnitMasters', 'fuelTypeMasters', 'vehicles']),
+    entryVehicles() {
+      const vehicles = this.vehicles || []
+      return vehicles.some(vehicle => vehicle.id === this.selectedVehicle.id)
+        ? vehicles : [this.selectedVehicle, ...vehicles]
+    },
     fuelPriceLabel() {
       const key = this.fuelUnitMasters?.[this.fillupModel.fuelUnit]?.key
       return key ? this.$t('per', { '0': this.$t('price'), '1': this.$t('unit.short.' + key) }) : this.$t('price')
@@ -101,7 +105,6 @@ export default {
     },
   },
   mounted() {
-    this.myVehicles = this.vehicles
     this.selectedVehicle = this.vehicle
     this.fetchVehicleUsers()
     this.fetchVehicleFuelSubTypes()
@@ -146,19 +149,27 @@ export default {
       const finalFormat = this.me.dateFormat ? this.me.dateFormat : 'MM/dd/yyyy'
       return format(date, finalFormat)
     },
+    selectVehicle(id) {
+      const vehicle = this.entryVehicles.find(vehicle => vehicle.id === id)
+      if (vehicle && vehicle.id !== this.selectedVehicle.id) this.selectedVehicle = vehicle
+    },
     fetchVehicleUsers() {
+      const vehicleId = this.selectedVehicle.id
+      this.users = []
       store
-        .dispatch('vehicles/fetchUsersByVehicleId', { vehicleId: this.selectedVehicle.id })
+        .dispatch('vehicles/fetchUsersByVehicleId', { vehicleId })
         .then((data) => {
-          this.users = data
+          if (this.selectedVehicle.id === vehicleId) this.users = data
         })
         .catch((err) => console.log(err))
     },
     fetchVehicleFuelSubTypes() {
+      const vehicleId = this.selectedVehicle.id
+      this.fuelSubTypes = []
       store
-        .dispatch('vehicles/fetchFuelSubtypesByVehicleId', { vehicleId: this.selectedVehicle.id })
+        .dispatch('vehicles/fetchFuelSubtypesByVehicleId', { vehicleId })
         .then((data) => {
-          this.fuelSubTypes = data
+          if (this.selectedVehicle.id === vehicleId) this.fuelSubTypes = data
         })
         .catch((err) => console.log(err))
     },
@@ -252,8 +263,8 @@ export default {
     </div>
     <form class="transaction-form" @submit.prevent="createFillup">
       <b-field :label="$t('selectvehicle')">
-        <b-select v-model="selectedVehicle" :placeholder="$t('vehicle')" required expanded :disabled="fillup.id">
-          <option v-for="option in myVehicles" :key="option.id" :value="option">
+        <b-select :value="selectedVehicle.id" :placeholder="$t('vehicle')" :aria-label="$t('selectvehicle')" required expanded :disabled="!!fillup.id" @input="selectVehicle">
+          <option v-for="option in entryVehicles" :key="option.id" :value="option.id">
             {{ option.nickname }}
           </option>
         </b-select>
@@ -315,7 +326,7 @@ export default {
       <div class="entry-context">
         <p class="entry-context-title">{{ $t('entry.context') }}</p>
       <b-field :label="$t('expenseby')">
-        <b-select v-model="fillupModel.userId" :placeholder="$t('user')" required expanded :disabled="fillup.id">
+        <b-select v-model="fillupModel.userId" :placeholder="$t('user')" required expanded :disabled="!!fillup.id">
           <option v-for="option in users" :key="option.userId" :value="option.userId">
             {{ option.name }}
           </option>

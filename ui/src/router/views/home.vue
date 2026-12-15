@@ -80,22 +80,6 @@ export default {
         >
       </div>
     </b-notification>
-    <b-notification
-      v-if="unprocessedQuickEntries.length"
-      type="is-warning is-light"
-      :closable="false"
-    >
-      <div class="columns">
-        <div class="column">
-          {{ $tc('unprocessedquickentries', unprocessedQuickEntries.length, { '0': unprocessedQuickEntries.length }) }}
-        </div>
-        <div class="column" :class="!isMobile ? 'has-text-right' : ''">
-          <b-button type="is-warning" class="is-small" tag="router-link" :to="`/quickEntries`"
-            >{{ $t('show') }}</b-button
-          ></div
-        >
-      </div>
-    </b-notification>
     <section class="home-vehicles">
       <div class="columns" :class="isMobile ? 'has-text-centered' : ''"
         ><div class="column is-three-quarters"> <h1 class="title">{{ $t('yourvehicles') }}</h1></div>
@@ -151,6 +135,22 @@ export default {
         </div>
       </div>
     </section>
+    <b-notification
+      v-if="unprocessedQuickEntries.length"
+      type="is-warning is-light"
+      :closable="false"
+    >
+      <div class="columns">
+        <div class="column">
+          {{ $tc('unprocessedquickentries', unprocessedQuickEntries.length, { '0': unprocessedQuickEntries.length }) }}
+        </div>
+        <div class="column" :class="!isMobile ? 'has-text-right' : ''">
+          <b-button type="is-warning" class="is-small" tag="router-link" :to="`/quickEntries`"
+            >{{ $t('show') }}</b-button
+          ></div
+        >
+      </div>
+    </b-notification>
     <CreateQuickEntry class="mt-5" />
     <StatsWidget :user="me" />
   </Layout>
