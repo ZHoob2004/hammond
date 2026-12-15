@@ -154,7 +154,7 @@ jobs:
           echo "Verified tested image: $actual"
       - name: Exercise the native production image using synthetic records
         run: |
-          docker run -d --name hammond-ci -p 127.0.0.1:3000:3000 -e JWT_SECRET=ci-only-not-a-production-secret hammond:ci
+          docker run -d --name hammond-ci -p 127.0.0.1:3000:3000 -e HAMMOND_INSECURE_HTTP=true hammond:ci
           python3 scripts/smoke.py http://127.0.0.1:3000
       - name: Install pinned browser regression runner
         if: matrix.arch == 'amd64'

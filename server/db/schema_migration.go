@@ -37,6 +37,6 @@ func migrateSchema(conn *gorm.DB) error {
 	session := conn.Session(&gorm.Session{})
 	session.Config.Dialector = additiveSQLiteDialector{Dialector: conn.Dialector}
 	return session.Transaction(func(tx *gorm.DB) error {
-		return tx.AutoMigrate(&Attachment{}, &QuickEntry{}, &User{}, &Vehicle{}, &UserVehicle{}, &VehicleAttachment{}, &Fillup{}, &Expense{}, &Setting{}, &JobLock{}, &Migration{}, &AuthSession{}, &AuthAccessToken{})
+		return tx.AutoMigrate(&Attachment{}, &QuickEntry{}, &User{}, &Vehicle{}, &UserVehicle{}, &VehicleAttachment{}, &Fillup{}, &Expense{}, &Setting{}, &JobLock{}, &Migration{}, &AuthSession{}, &AuthAccessToken{}, &OIDCIdentity{}, &OIDCFlow{})
 	})
 }

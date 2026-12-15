@@ -25,7 +25,16 @@ func authorizationToken(c *gin.Context) string {
 
 func AuthMiddleware(auto401 bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		user, err := service.AuthenticateAccess(authorizationToken(c))
+		token := authorizationToken(c)
+		if c.GetHeader("Authorization") == "" {
+			token, _ = c.Cookie(accessCookieName())
+			if token != "" && c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && c.Request.Method != http.MethodOptions {
+				if !requireBrowserRequest(c) {
+					return
+				}
+			}
+		}
+		user, err := service.AuthenticateAccess(token)
 		if err != nil {
 			if auto401 {
 				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
