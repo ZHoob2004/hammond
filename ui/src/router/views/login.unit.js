@@ -61,3 +61,15 @@ it('shows the provider sign-in control only when OIDC is configured', async () =
   expect(wrapper.vm.errorMessage).toContain('unavailable')
   wrapper.destroy()
 })
+
+it('offers explicit local-password linking instead of OIDC on an asserted proxy route', async () => {
+  axios.get
+    .mockResolvedValueOnce({ data: { enabled: true, label: 'Authelia' } })
+    .mockResolvedValueOnce({ data: { enabled: true, asserted: true } })
+  const { wrapper } = create({ logIn: jest.fn() })
+  await flush()
+  expect(axios.get).toHaveBeenCalledWith('/api/auth/proxy/config')
+  expect(wrapper.text()).toContain('Link proxy account')
+  expect(wrapper.text()).not.toContain('Sign in with Authelia')
+  wrapper.destroy()
+})
